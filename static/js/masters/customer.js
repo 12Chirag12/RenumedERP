@@ -20,7 +20,7 @@
  *     - mobile_no   : numeric, exactly 10 digits (if filled)
  *     - pan_no      : exactly 10 chars (if filled)
  *   Step 2 (enforced on submit):
- *     - each row: product selected, batch abbr = exactly 3 characters
+ *     - each row: product selected, batch abbr optional (3 characters if filled)
  *     - adv_license=Y → license_details required
  *     - no duplicate products
  */
@@ -489,8 +489,8 @@ function initPage_customer() {
         addCellErr(licDet, 'Required when Adv-Lic is Y'); valid = false;
       }
 
-      if (!batch || batch.length !== 3) {
-        addCellErr(batchEl, 'Exactly 3 characters required'); valid = false;
+      if (batch && batch.length !== 3) {
+        addCellErr(batchEl, 'Must be 3 characters if entered'); valid = false;
       }
 
       result.push({

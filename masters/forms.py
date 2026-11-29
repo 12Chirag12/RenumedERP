@@ -1983,16 +1983,16 @@ class CustomerForm(forms.Form):
                     f'Row {i}: License Details required when Advance License is Y.'
                 )
  
-            if len(batch_abbr) != 3:
+            if batch_abbr and len(batch_abbr) != 3:
                 raise forms.ValidationError(
-                    f'Row {i}: Batch Abbreviation must be exactly 3 characters.'
+                    f'Row {i}: Batch Abbreviation must be exactly 3 characters if provided.'
                 )
  
             validated.append({
                 'product':         prod_obj,
                 'adv_license':     adv_license,
                 'license_details': lic_details or None,
-                'batch_abbr':      batch_abbr,
+                'batch_abbr':      batch_abbr or '',
             })
  
         return validated
@@ -2021,7 +2021,7 @@ class CustomerForm(forms.Form):
                     'prod_name':       r['product__prod_name'],
                     'adv_license':     r['adv_license'],
                     'license_details': r['license_details'] or '',
-                    'batch_abbr':      r['batch_abbr'],
+                    'batch_abbr':      r['batch_abbr'] or '',
                 })
         products_json = _json.dumps(deduped_rows)
         return {

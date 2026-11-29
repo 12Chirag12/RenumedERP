@@ -78,6 +78,42 @@ class CustomerMasterTests(TestCase):
         # Verify that response rendered without crashing
         self.assertEqual(resp.status_code, 200)
 
+    def test_clean_products_json_allows_empty_batch_abbr(self):
+        """Batch abbreviation is optional; empty string must be valid and saved."""
+        form = CustomerForm(data={
+            'cust_name': 'Delta Healthcare',
+            'short_name': 'DELTA',
+            'address': '101 Health Way',
+            'state': self.state.pk,
+            'pin_code': '400004',
+            'products_json': json.dumps([
+                {'prod_id': self.prod1.prod_id, 'adv_license': 'N', 'license_details': '', 'batch_abbr': ''},
+                {'prod_id': self.prod2.prod_id, 'adv_license': 'N', 'license_details': '', 'batch_abbr': 'DEL'},
+            ])
+        })
+        self.assertTrue(form.is_valid(), form.errors)
+        cust = form.save()
+        cust_prods = list(cust.cust_products.order_by('cust_prod_id'))
+        self.assertEqual(len(cust_prods), 2)
+        self.assertEqual(cust_prods[0].batch_abbr, '')
+        self.assertEqual(cust_prods[1].batch_abbr, 'DEL')
+
+    def test_clean_products_json_rejects_invalid_batch_abbr_length(self):
+        """When batch abbreviation is entered, it must be exactly 3 characters."""
+        form = CustomerForm(data={
+            'cust_name': 'Epsilon Care',
+            'short_name': 'EPS',
+            'address': '202 Care Blvd',
+            'state': self.state.pk,
+            'pin_code': '400005',
+            'products_json': json.dumps([
+                {'prod_id': self.prod1.prod_id, 'adv_license': 'N', 'license_details': '', 'batch_abbr': 'EP'},
+            ])
+        })
+        self.assertFalse(form.is_valid())
+        self.assertIn('products_json', form.errors)
+        self.assertIn('exactly 3 characters', form.errors['products_json'][0])
+
 
 class OperatorFormTests(TestCase):
     @classmethod

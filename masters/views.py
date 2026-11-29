@@ -787,7 +787,7 @@ def customer_products_ajax(request):
             'prod_name':       r['product__prod_name'],
             'adv_license':     r['adv_license'],
             'license_details': r['license_details'] or '',
-            'batch_abbr':      r['batch_abbr'],
+            'batch_abbr':      r['batch_abbr'] or '',
         }
         for r in rows
     ]})
