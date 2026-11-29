@@ -892,7 +892,7 @@ class MstCustProd(models.Model):
       twice for the same customer.
     - adv_license: Y/N, default N.
     - license_details: mandatory when adv_license = Y.
-    - batch_abbr: up to 3 chars (letters/symbols), optional.
+    - batch_abbr: optional (up to 10 chars).
     """
 
     cust_prod_id = models.AutoField(primary_key=True)
@@ -925,7 +925,7 @@ class MstCustProd(models.Model):
     )
 
     batch_abbr = models.CharField(
-        max_length=3, blank=True, default='', verbose_name='Batch Abbreviation',
+        max_length=10, blank=True, default='', verbose_name='Batch Abbreviation',
     )
 
     class Meta:

@@ -1983,9 +1983,9 @@ class CustomerForm(forms.Form):
                     f'Row {i}: License Details required when Advance License is Y.'
                 )
  
-            if batch_abbr and len(batch_abbr) != 3:
+            if batch_abbr and len(batch_abbr) > 10:
                 raise forms.ValidationError(
-                    f'Row {i}: Batch Abbreviation must be exactly 3 characters if provided.'
+                    f'Row {i}: Batch Abbreviation must be 10 characters or fewer.'
                 )
  
             validated.append({

@@ -267,15 +267,21 @@ class BatchAllocationForm(forms.Form):
         except MstCustProd.DoesNotExist:
             self.add_error(
                 'order_line_id',
-                'Link this product to the customer on the Customer master and set a 3-character batch abbreviation (letters or symbols).',
+                'Link this product to the customer on the Customer master and set a batch abbreviation.',
             )
             return cd
 
         abbr = (cust_prod.batch_abbr or '').strip().upper()
-        if len(abbr) != 3:
+        if not abbr:
             self.add_error(
                 'order_line_id',
-                'Batch abbreviation on customer product master must be exactly 3 characters.',
+                'Batch abbreviation on customer product master is required to allocate batches.',
+            )
+            return cd
+        if len(abbr) > 10:
+            self.add_error(
+                'order_line_id',
+                'Batch abbreviation on customer product master must be 10 characters or fewer.',
             )
             return cd
 

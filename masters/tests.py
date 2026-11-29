@@ -98,8 +98,8 @@ class CustomerMasterTests(TestCase):
         self.assertEqual(cust_prods[0].batch_abbr, '')
         self.assertEqual(cust_prods[1].batch_abbr, 'DEL')
 
-    def test_clean_products_json_rejects_invalid_batch_abbr_length(self):
-        """When batch abbreviation is entered, it must be exactly 3 characters."""
+    def test_clean_products_json_allows_any_batch_abbr_length_up_to_10(self):
+        """Batch abbreviation can be any length (e.g. 2, 4 chars) and not restricted to exactly 3 chars."""
         form = CustomerForm(data={
             'cust_name': 'Epsilon Care',
             'short_name': 'EPS',
@@ -108,11 +108,30 @@ class CustomerMasterTests(TestCase):
             'pin_code': '400005',
             'products_json': json.dumps([
                 {'prod_id': self.prod1.prod_id, 'adv_license': 'N', 'license_details': '', 'batch_abbr': 'EP'},
+                {'prod_id': self.prod2.prod_id, 'adv_license': 'N', 'license_details': '', 'batch_abbr': 'FOUR'},
+            ])
+        })
+        self.assertTrue(form.is_valid(), form.errors)
+        cust = form.save()
+        cust_prods = list(cust.cust_products.order_by('cust_prod_id'))
+        self.assertEqual(cust_prods[0].batch_abbr, 'EP')
+        self.assertEqual(cust_prods[1].batch_abbr, 'FOUR')
+
+    def test_clean_products_json_rejects_batch_abbr_over_10_chars(self):
+        """Batch abbreviation over 10 chars is rejected."""
+        form = CustomerForm(data={
+            'cust_name': 'Zeta Health',
+            'short_name': 'ZETA',
+            'address': '303 Zeta Rd',
+            'state': self.state.pk,
+            'pin_code': '400006',
+            'products_json': json.dumps([
+                {'prod_id': self.prod1.prod_id, 'adv_license': 'N', 'license_details': '', 'batch_abbr': 'TOOLONGABBR123'},
             ])
         })
         self.assertFalse(form.is_valid())
         self.assertIn('products_json', form.errors)
-        self.assertIn('exactly 3 characters', form.errors['products_json'][0])
+        self.assertIn('10 characters or fewer', form.errors['products_json'][0])
 
 
 class OperatorFormTests(TestCase):

@@ -809,7 +809,7 @@ class TrnBatchHed(models.Model):
         null=True,
         verbose_name='Partial qty (Nos.)',
     )
-    batch_abbr = models.CharField(max_length=3, verbose_name='Batch abbreviation')
+    batch_abbr = models.CharField(max_length=10, verbose_name='Batch abbreviation')
     batch_from = models.IntegerField(verbose_name='Batch range from')
     batch_to = models.IntegerField(verbose_name='Batch range to')
 
