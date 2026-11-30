@@ -133,11 +133,9 @@ function initPage_sales_order() {
   function qtyNos(value) {
     var text = String(value == null ? '' : value).trim();
     if (!text) return 0;
-    var parts = text.split('.');
-    var whole = parseInt(parts[0], 10) || 0;
-    var fraction = (parts[1] || '').slice(0, 2).padEnd(2, '0');
-    var cents = parseInt(fraction, 10) || 0;
-    return whole * 100000 + cents * 1000;
+    var n = parseFloat(text);
+    if (isNaN(n) || n <= 0) return 0;
+    return Math.round(n * 100000);
   }
 
   function refreshHeaderTotals() {
@@ -456,7 +454,7 @@ function initPage_sales_order() {
       '</div>' +
       '<div class="inw-br-field inw-br-qty">' +
         '<label>Order qty/lakh <span class="req">*</span></label>' +
-        '<input type="number" class="cu-input so-d-qty" min="0.01" step="0.01" value="' +
+        '<input type="number" class="cu-input so-d-qty" min="0.0001" step="any" value="' +
         escHtml(d.disp_qty) + '">' +
       '</div>' +
       '<div class="inw-br-field inw-br-qty-nos">' +
@@ -619,7 +617,7 @@ function initPage_sales_order() {
           '<select class="cu-select searchable-dropdown so-pkg-select" data-idx="' + idx + '">' +
           packingOptions(line) + '</select></div>' +
         '<div class="inw-cell so-cell-oqty"><label>Order qty/lakh <span class="req">*</span></label>' +
-          '<input type="number" class="cu-input so-oqty" min="0.01" step="0.01" data-idx="' + idx +
+          '<input type="number" class="cu-input so-oqty" min="0.0001" step="any" data-idx="' + idx +
           '" value="' + escHtml(line.order_qty) + '"></div>' +
         '<div class="inw-cell so-cell-ordnos"><label>Ord. qty (nos.)</label>' +
           '<input type="text" class="cu-input cu-num" readonly tabindex="-1" value="' +
@@ -628,7 +626,7 @@ function initPage_sales_order() {
           '<input type="text" class="cu-input cu-num" readonly tabindex="-1" value="' +
           intStr(line.no_of_tablets) + '"></div>' +
         '<div class="inw-cell so-cell-rate"><label>Rate <span class="req">*</span></label>' +
-          '<input type="number" class="cu-input so-rate" min="0.01" step="0.01" data-idx="' + idx +
+          '<input type="number" class="cu-input so-rate" min="0.0001" step="any" data-idx="' + idx +
           '" value="' + escHtml(line.rate) + '"></div>' +
         '<div class="inw-cell so-cell-export">' +
           '<label>Export type <span class="req">*</span></label>' +
@@ -704,7 +702,8 @@ function initPage_sales_order() {
         var ln = state.lines[i];
         if (!ln) return;
         if (!ln.dispatches) ln.dispatches = [];
-        ln.dispatches.push({ disp_sche_dt: '', disp_qty: '', remarks: '' });
+        var defaultDq = (ln.dispatches.length === 0 && ln.order_qty) ? ln.order_qty : '';
+        ln.dispatches.push({ disp_sche_dt: '', disp_qty: defaultDq, remarks: '' });
         ln.dispatchExpanded = true;
         render();
         serialize();
@@ -760,12 +759,26 @@ function initPage_sales_order() {
       var oq = card.querySelector('.so-oqty');
       if (oq) {
         oq.addEventListener('input', function () {
+          var prevOq = state.lines[idx].order_qty;
           state.lines[idx].order_qty = oq.value;
+          if (state.lines[idx].dispatches && state.lines[idx].dispatches.length === 1) {
+            var d0 = state.lines[idx].dispatches[0];
+            if (!d0.disp_qty || d0.disp_qty === prevOq) {
+              d0.disp_qty = oq.value;
+            }
+          }
           serialize();
           scheduleRender();
         });
         oq.addEventListener('change', function () {
+          var prevOq = state.lines[idx].order_qty;
           state.lines[idx].order_qty = oq.value;
+          if (state.lines[idx].dispatches && state.lines[idx].dispatches.length === 1) {
+            var d0 = state.lines[idx].dispatches[0];
+            if (!d0.disp_qty || d0.disp_qty === prevOq) {
+              d0.disp_qty = oq.value;
+            }
+          }
           serialize();
           render();
         });
@@ -1031,7 +1044,11 @@ function initPage_sales_order() {
 
       // Compare dispSum with order_qty
       if (Math.abs(dispSum - oq) > 0.0005) {
-        if (showErr) highlightAndScrollToLineError('Line ' + lineNum + ': sum of dispatch quantities (' + dispSum.toFixed(2) + ') must equal order quantity (' + oq.toFixed(2) + ').');
+        if (showErr) {
+          var dispFmt = Number(dispSum.toFixed(4)).toString();
+          var oqFmt = Number(oq.toFixed(4)).toString();
+          highlightAndScrollToLineError('Line ' + lineNum + ': sum of dispatch quantities (' + dispFmt + ') must equal order quantity (' + oqFmt + ').');
+        }
         return false;
       }
     }

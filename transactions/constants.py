@@ -20,7 +20,7 @@ INVOICE_NO_PATTERN = r'^SI-\d+$'
 QTY_DECIMAL_PLACES = 3
 
 # Sales order line / dispatch quantities (TrnSlsOrdDtl1.order_qty, TrnSlsOrdDtl2.disp_qty).
-SO_QTY_DECIMAL_PLACES = 2
+SO_QTY_DECIMAL_PLACES = 3
 
 GST_TYPE_CGST_SGST = 'CGST_SGST'
 GST_TYPE_IGST = 'IGST'
