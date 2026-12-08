@@ -198,25 +198,6 @@
 
         {% if edit_instance %}
         <input type="hidden" name="edit_pk" value="{{ edit_instance.pk }}">
-        <div class="cu-section txn-section" style="margin-bottom: 12px; border-left: 3px solid var(--accent);">
-          <h3 class="txn-section-title">Editing Batch Allocation — {{ edit_instance.order_line.product.prod_name }} (SO {{ edit_instance.order_line.order.cust_ord_id }})</h3>
-          <div class="cu-row-2-eq">
-            <div class="cu-field">
-              <label class="cu-label">MFG date (MMM-YYYY) <span class="req">*</span></label>
-              <input type="month" name="mfg_dt" class="cu-input" required>
-              <small style="color:var(--text-mid);">Current: {{ edit_instance.mfg_dt }}</small>
-            </div>
-            <div class="cu-field">
-              <label class="cu-label">EXP date (MMM-YYYY) <span class="req">*</span></label>
-              <input type="month" name="exp_dt" class="cu-input" required>
-              <small style="color:var(--text-mid);">Current: {{ edit_instance.exp_dt }}</small>
-            </div>
-          </div>
-          <div class="cu-actions" style="margin-top:10px;">
-            <button type="submit" class="btn-save btn-save-main"><i class="bi bi-check2-circle"></i> Update batches</button>
-            <a href="{% url 'transactions:batch_allocation' %}" class="btn-cancel"><i class="bi bi-x-lg"></i> Cancel</a>
-          </div>
-        </div>
         {% endif %}
 
         {{ form.order_id }}
@@ -225,7 +206,7 @@
         <div class="cu-actions ba-actions">
           <div aria-hidden="true"></div>
           <button type="submit" class="btn-save btn-save-main" id="baCreateBtn" aria-disabled="true">
-            <i class="bi bi-check2-circle"></i> Create batches
+            <i class="bi bi-check2-circle"></i> {% if edit_instance %}Update batches{% else %}Create batches{% endif %}
           </button>
           <a href="{% url 'transactions:batch_allocation' %}" class="btn-cancel" id="baClear"><i class="bi bi-x-lg"></i> Clear</a>
         </div>
@@ -271,7 +252,7 @@
             <td>{{ row.exp_dt }}</td>
             <td>{{ row.batch_size_l }}</td>
             <td class="col-actions">
-              <a href="{% url 'transactions:batch_allocation' %}?edit_pk={{ row.pk }}" class="btn-action btn-edit" title="Edit">
+              <a href="{% url 'transactions:batch_allocation' %}?edit_pk={{ row.pk }}" hx-boost="false" class="btn-action btn-edit" title="Edit">
                 <i class="bi bi-pencil"></i>
               </a>
               <button type="button" class="btn-action btn-delete" title="Delete"

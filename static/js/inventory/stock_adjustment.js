@@ -40,7 +40,7 @@ function initPage_stock_adj() {
     activeLine: 0,
   };
 
-  var initEl = document.getElementById('stkAdjInitialDoc-data');
+  var initEl = document.getElementById('stkAdjInitialDoc') || document.getElementById('stkAdjInitialDoc-data');
   if (initEl && initEl.textContent) {
     try {
       var parsed = JSON.parse(initEl.textContent);

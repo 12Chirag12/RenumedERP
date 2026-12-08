@@ -576,25 +576,28 @@ def batch_allocation_view(request):
 
     if request.method == 'POST':
         if edit_instance:
-            mfg_raw = (request.POST.get('mfg_dt') or '').strip()
-            exp_raw = (request.POST.get('exp_dt') or '').strip()
-            from .forms.batch_allocation import _format_mmm_yyyy
-            try:
-                mfg_str = _format_mmm_yyyy(mfg_raw, 'MFG date')
-                exp_str = _format_mmm_yyyy(exp_raw, 'EXP date')
-                if mfg_raw >= exp_raw:
-                    raise django_forms.ValidationError('EXP date must be after MFG date.')
-            except django_forms.ValidationError as exc:
-                messages.error(request, exc.message)
-                form = BatchAllocationForm()
-            else:
-                with db_transaction.atomic():
-                    edit_instance.mfg_dt = mfg_str
-                    edit_instance.exp_dt = exp_str
-                    edit_instance.save(update_fields=['mfg_dt', 'exp_dt'])
-                    edit_instance.lines.update(mfg_dt=mfg_str, exp_dt=exp_str)
-                messages.success(request, 'Batch allocation updated successfully.')
-                return redirect('transactions:batch_allocation')
+            with transaction.atomic():
+                sp = transaction.savepoint()
+                old_line_id = edit_instance.order_line_id
+                edit_instance.lines.all().delete()
+                edit_instance.delete()
+                TrnSlsOrdDtl1.objects.filter(pk=old_line_id).update(is_completed=False)
+                form = BatchAllocationForm(request.POST)
+                if form.is_valid():
+                    try:
+                        form.save()
+                    except django_forms.ValidationError as exc:
+                        transaction.savepoint_rollback(sp)
+                        if getattr(exc, 'error_dict', None):
+                            for field, errs in exc.error_dict.items():
+                                form.add_error(field if field in form.fields else None, errs)
+                        else:
+                            form.add_error(None, exc)
+                    else:
+                        messages.success(request, 'Batch allocation updated successfully.')
+                        return redirect('transactions:batch_allocation')
+                else:
+                    transaction.savepoint_rollback(sp)
         else:
             form = BatchAllocationForm(request.POST)
             if form.is_valid():
@@ -610,7 +613,18 @@ def batch_allocation_view(request):
                     messages.success(request, 'Batches generated successfully.')
                     return redirect('transactions:batch_allocation')
     else:
-        form = BatchAllocationForm()
+        if edit_instance:
+            form = BatchAllocationForm(initial={
+                'customer': edit_instance.customer_id,
+                'order_id': edit_instance.order_id,
+                'order_line_id': edit_instance.order_line_id,
+                'partial': (edit_instance.partial_yn == 'Y'),
+                'partial_qty_l': edit_instance.partial_qty_l,
+                'batch_start_no': edit_instance.batch_from,
+                'batch_size_l': edit_instance.batch_size_l,
+            })
+        else:
+            form = BatchAllocationForm()
 
     show_all = request.GET.get('show_all') == '1'
     recent_qs = (
@@ -650,7 +664,7 @@ def batch_allocation_delete_view(request, pk):
     if hed.lines.filter(log_sheet_flg='Y').exists():
         messages.error(request, 'Cannot delete: log sheet already created for one or more batches.')
         return redirect('transactions:batch_allocation')
-    with db_transaction.atomic():
+    with transaction.atomic():
         order_line_id = hed.order_line_id
         hed.lines.all().delete()
         hed.delete()
@@ -679,12 +693,17 @@ def batch_allocation_orders_ajax(request):
         .order_by('-ord_rec_dt', '-order_id')
     )
 
+    try:
+        include_order_id = int(request.GET.get('include_order_id') or 0)
+    except (TypeError, ValueError):
+        include_order_id = 0
+
     rows = []
     for o in orders_qs:
         lines = list(o.lines.all())
         if not lines:
             continue
-        has_pending_allocation = False
+        has_pending_allocation = (o.order_id == include_order_id)
         for ln in lines:
             if getattr(ln, 'is_completed', False):
                 continue
@@ -737,6 +756,11 @@ def batch_allocation_products_ajax(request):
     except TrnSlsOrdHed.DoesNotExist:
         return JsonResponse({'error': 'Invalid order selection'}, status=404)
 
+    try:
+        include_line_id = int(request.GET.get('include_line_id') or 0)
+    except (TypeError, ValueError):
+        include_line_id = 0
+
     lines = (
         TrnSlsOrdDtl1.objects.filter(order=o)
         .select_related('product', 'packing_style')
@@ -749,8 +773,11 @@ def batch_allocation_products_ajax(request):
             continue
         seen_lines.add(ln.dtl1_id)
         remaining_qty_l, remaining_qty_n = batch_allocation_remaining_qty(ln)
-        if remaining_qty_l <= 0:
+        if remaining_qty_l <= 0 and ln.dtl1_id != include_line_id:
             continue
+        if ln.dtl1_id == include_line_id and remaining_qty_l <= 0:
+            remaining_qty_l = ln.order_qty
+            remaining_qty_n = ln.ord_qty_nos
         cp = MstCustProd.objects.filter(customer_id=cust_id, product_id=ln.product_id).first()
         abbr = (cp.batch_abbr or '').strip().upper() if cp else None
         disp = list(
@@ -1176,7 +1203,7 @@ def rm_dispensing_delete_view(request, pk):
         pk=pk,
     )
     try:
-        with db_transaction.atomic():
+        with transaction.atomic():
             reverse_rm_dispensing_from_inventory(hed)
             batch_line_id = hed.batch_line_id
             hed.lines.all().delete()

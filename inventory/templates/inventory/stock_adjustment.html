@@ -145,9 +145,15 @@
             <td>{{ row.item_type.item_type_name }}</td>
             <td>{{ row.remarks|default:"—" }}</td>
             <td class="col-actions">
-              <a href="{% url 'inventory:stock_adjustment' %}?edit_pk={{ row.pk }}" class="btn-action btn-edit" title="Edit">
+              <a href="{% url 'inventory:stock_adjustment' %}?edit_pk={{ row.pk }}" hx-boost="false" class="btn-action btn-edit" title="Edit">
                 <i class="bi bi-pencil"></i>
               </a>
+              <button type="button" class="btn-action btn-delete" title="Delete"
+                data-delete-url="{% url 'inventory:stock_adjustment_delete' row.pk %}"
+                data-delete-name="Stock Adj #{{ row.pk }}"
+                onclick="openDeleteModal(this.dataset.deleteUrl, this.dataset.deleteName)">
+                <i class="bi bi-trash"></i>
+              </button>
             </td>
           </tr>
           {% empty %}

@@ -927,6 +927,22 @@ def stock_adjustment_inv_defaults_ajax(request):
 
 @login_required
 @require_http_methods(['GET', 'POST'])
+@login_required
+def stock_adjustment_delete_view(request, pk):
+    from .services import delete_stock_adjustment_document
+
+    if request.method != 'POST':
+        return redirect('inventory:stock_adjustment')
+    hed = get_object_or_404(TrnStkAdjHed, pk=pk)
+    try:
+        delete_stock_adjustment_document(hed)
+        messages.success(request, 'Stock adjustment deleted successfully.')
+    except ValidationError as exc:
+        for msg in exc.messages:
+            messages.error(request, msg)
+    return redirect('inventory:stock_adjustment')
+
+
 def stock_adjustment_view(request):
     customers = MstCust.objects.order_by('cust_name')
     item_types = MstItemType.objects.select_related('item_category').order_by('item_type_name')

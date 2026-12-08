@@ -328,7 +328,9 @@
       setSectionDisabled(secProduct, true);
       setSectionDisabled(secBatch, true);
       var reqId = ++currentOrdersReqId;
-      fetch(urls.orders + '?cust_id=' + encodeURIComponent(cid), { credentials: 'same-origin' })
+      var ordersUrl = urls.orders + '?cust_id=' + encodeURIComponent(cid);
+      if (initialOrderId) ordersUrl += '&include_order_id=' + encodeURIComponent(initialOrderId);
+      fetch(ordersUrl, { credentials: 'same-origin' })
         .then(function (r) {
           return r.json();
         })
@@ -354,6 +356,14 @@
             });
           }
           rebindSearchableSelect(orderSelect);
+          if (initialOrderId) {
+            var oid = initialOrderId;
+            initialOrderId = '';
+            orderSelect.value = oid;
+            if (orderSelect.value === oid) {
+              orderSelect.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+          }
         })
         .catch(function () {});
     }
@@ -389,8 +399,10 @@
         })
         .catch(function () {});
 
+      var productsUrl = urls.products + '?cust_id=' + encodeURIComponent(cid) + '&order_id=' + encodeURIComponent(oid);
+      if (initialOrderLineId) productsUrl += '&include_line_id=' + encodeURIComponent(initialOrderLineId);
       fetch(
-        urls.products + '?cust_id=' + encodeURIComponent(cid) + '&order_id=' + encodeURIComponent(oid),
+        productsUrl,
         { credentials: 'same-origin' },
       )
         .then(function (r) {
@@ -421,6 +433,14 @@
           });
           setSectionDisabled(secProduct, false);
           rebindSearchableSelect(productSelect);
+          if (initialOrderLineId) {
+            var olid = initialOrderLineId;
+            initialOrderLineId = '';
+            productSelect.value = olid;
+            if (productSelect.value === olid) {
+              productSelect.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+          }
         })
         .catch(function () {
           if (reqId !== currentProductsReqId) return;
@@ -550,6 +570,8 @@
     }
 
     // Initial state.
+    var initialOrderId = orderHidden ? (orderHidden.value || '') : '';
+    var initialOrderLineId = orderLineHidden ? (orderLineHidden.value || '') : '';
     setSectionDisabled(secOrder, true);
     setSectionDisabled(secProduct, true);
     setSectionDisabled(secBatch, true);

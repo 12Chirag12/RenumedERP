@@ -27,6 +27,11 @@ urlpatterns = [
         name='stock_adjustment',
     ),
     path(
+        'inventory/stock-adjustment/<int:pk>/delete/',
+        views.stock_adjustment_delete_view,
+        name='stock_adjustment_delete',
+    ),
+    path(
         'inventory/ajax/stock-adj-masters/',
         views.stock_adjustment_masters_ajax,
         name='stock_adj_masters_ajax',
