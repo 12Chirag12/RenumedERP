@@ -322,7 +322,58 @@ def item_view(request):
 
 @login_required
 def item_delete_view(request, pk):
-    return delete_object(request, MstItem, pk, 'item', 'item_name')
+    """
+    Delete an MstItem, cleaning up zero-balance reversed stock ledger residue
+    (StockHed / StockDtl / InventoryStock) when no active transactions or BOMs
+    reference the item anymore.
+    """
+    if request.method != 'POST':
+        return redirect('item')
+
+    obj = get_object_or_404(MstItem, pk=pk)
+    name = obj.item_name
+    try:
+        obj.delete()
+        messages.success(request, f'"{name}" deleted successfully.')
+        return redirect('item')
+    except ProtectedError as e:
+        from django.db import transaction
+        from inventory.models import InventoryStock, StockDtl, StockHed
+
+        protected = list(e.protected_objects)
+        stock_models = (StockHed, InventoryStock)
+        only_stock_refs = bool(protected) and all(
+            isinstance(rel, stock_models) for rel in protected
+        )
+
+        if only_stock_refs:
+            has_nonzero_hed = StockHed.objects.filter(item=obj).exclude(
+                closing_qty=0, reserved_qty=0
+            ).exists()
+            has_nonzero_inv = InventoryStock.objects.filter(item=obj).exclude(
+                qty=0, reserved_qty=0
+            ).exists()
+            if not has_nonzero_hed and not has_nonzero_inv:
+                with transaction.atomic():
+                    hed_ids = list(
+                        StockHed.objects.filter(item=obj).values_list('pk', flat=True)
+                    )
+                    if hed_ids:
+                        StockDtl.objects.filter(stock_id__in=hed_ids).delete()
+                        StockHed.objects.filter(pk__in=hed_ids).delete()
+                    InventoryStock.objects.filter(item=obj).delete()
+                    obj.delete()
+                messages.success(request, f'"{name}" deleted successfully.')
+                return redirect('item')
+
+        blocking = ', '.join(
+            sorted({rel.__class__.__name__ for rel in protected})
+        )
+        messages.error(
+            request,
+            f'Cannot delete "{name}" — it is referenced by: {blocking}.',
+        )
+        return redirect('item')
 
 # ════════════════════════════════════════════════════════════════
 #  PACKING STYLE
@@ -948,6 +999,11 @@ def product_type_ajax(request):
         return JsonResponse({'product_type': ''})
     try:
         prod = MstProd.objects.select_related('prod_type').get(pk=prod_id)
-        return JsonResponse({'product_type': prod.prod_type.item_type_name})
+        return JsonResponse({
+            'product_type': prod.prod_type.item_type_name,
+            'tablet_layer': prod.tablet_layer or 'Single',
+            'first_color': prod.first_color or '',
+            'second_color': prod.second_color or '',
+        })
     except MstProd.DoesNotExist:
         return JsonResponse({'product_type': ''})

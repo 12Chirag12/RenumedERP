@@ -1,0 +1,256 @@
+<!-- templates/includes/bulk_import_modal.html -->
+<div id="{{ modal_id }}" class="bulk-import-modal-overlay" hx-boost="false" style="display: none;">
+  <div class="bulk-import-modal-dialog">
+    <div class="bulk-import-modal-header">
+      <div class="modal-title-wrap">
+        <i class="bi bi-file-earmark-excel"></i>
+        <h3>Bulk Import — {{ modal_title }}</h3>
+      </div>
+      <button type="button" class="btn-close-modal" onclick="closeImportModal('{{ modal_id }}')">&times;</button>
+    </div>
+
+    <form method="post" action="{{ import_url }}" enctype="multipart/form-data" class="bulk-import-form" hx-boost="false" onsubmit="return handleImportSubmit(this);">
+      {% csrf_token %}
+      <div class="bulk-import-modal-body">
+        <div class="import-step-guide">
+          <div class="step-badge">1</div>
+          <div class="step-content">
+            <strong>Download Template</strong>
+            <p>Ensure data matches the standard format. Do not alter column headers.</p>
+            <a href="{{ download_url }}" class="btn-template-download" download hx-boost="false" target="_blank" rel="noopener">
+              <i class="bi bi-download"></i> Download Blank Template (.xlsx)
+            </a>
+          </div>
+        </div>
+
+        <div class="import-step-guide">
+          <div class="step-badge">2</div>
+          <div class="step-content">
+            <strong>Upload Filled Excel File</strong>
+            <p>Select your completed <code>.xlsx</code> workbook containing multiple records.</p>
+            <div class="file-upload-dropzone">
+              <input type="file" name="excel_file" id="{{ modal_id }}_file" accept=".xlsx, .xlsm" required class="file-input-field" onchange="updateSelectedFileName(this, '{{ modal_id }}_filename')">
+              <div class="dropzone-label">
+                <i class="bi bi-cloud-arrow-up"></i>
+                <span id="{{ modal_id }}_filename">Choose Excel file or drag & drop here (.xlsx)</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="import-notes-alert">
+          <i class="bi bi-info-circle"></i>
+          <div>
+            <strong>Important:</strong> All existing business rules (Financial Year, Unique PO/Batch numbers, and Master foreign key references) will be strictly verified before saving.
+          </div>
+        </div>
+      </div>
+
+      <div class="bulk-import-modal-footer">
+        <button type="button" class="btn-cancel" onclick="closeImportModal('{{ modal_id }}')">Cancel</button>
+        <button type="submit" class="btn-save btn-import-submit">
+          <i class="bi bi-check2-circle"></i> Upload & Import
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<style>
+.bulk-import-modal-overlay {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(3px);
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.bulk-import-modal-dialog {
+  background: #ffffff;
+  border-radius: 10px;
+  width: 100%;
+  max-width: 580px;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 10px 10px -5px rgba(0, 0, 0, 0.1);
+  overflow: hidden;
+  animation: modalFadeIn 0.2s ease-out;
+}
+@keyframes modalFadeIn {
+  from { opacity: 0; transform: translateY(-12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.bulk-import-modal-header {
+  background: #1e3a8a;
+  color: #ffffff;
+  padding: 14px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.bulk-import-modal-header .modal-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.bulk-import-modal-header .modal-title-wrap i {
+  font-size: 1.3rem;
+  color: #93c5fd;
+}
+.bulk-import-modal-header h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: #ffffff;
+}
+.btn-close-modal {
+  background: transparent;
+  border: none;
+  color: #e2e8f0;
+  font-size: 1.5rem;
+  cursor: pointer;
+  line-height: 1;
+  padding: 0 4px;
+}
+.btn-close-modal:hover {
+  color: #ffffff;
+}
+.bulk-import-modal-body {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.import-step-guide {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+.step-badge {
+  background: #2563eb;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.85rem;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.step-content {
+  flex: 1;
+}
+.step-content strong {
+  display: block;
+  font-size: 0.92rem;
+  color: #0f172a;
+  margin-bottom: 2px;
+}
+.step-content p {
+  margin: 0 0 8px 0;
+  font-size: 0.8rem;
+  color: #64748b;
+}
+.btn-template-download {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  color: #1e293b;
+  font-size: 0.82rem;
+  font-weight: 500;
+  padding: 6px 12px;
+  border-radius: 6px;
+  text-decoration: none;
+  transition: all 0.15s ease;
+}
+.btn-template-download:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+.file-upload-dropzone {
+  position: relative;
+  border: 2px dashed #94a3b8;
+  border-radius: 8px;
+  background: #f8fafc;
+  padding: 16px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+.file-upload-dropzone:hover {
+  border-color: #2563eb;
+}
+.file-input-field {
+  position: absolute;
+  top: 0; left: 0; width: 100%; height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.dropzone-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.82rem;
+  color: #475569;
+}
+.dropzone-label i {
+  font-size: 1.6rem;
+  color: #3b82f6;
+}
+.import-notes-alert {
+  background: #eff6ff;
+  border-left: 4px solid #3b82f6;
+  padding: 10px 14px;
+  border-radius: 4px;
+  display: flex;
+  gap: 10px;
+  font-size: 0.8rem;
+  color: #1e3a8a;
+  align-items: flex-start;
+}
+.import-notes-alert i {
+  font-size: 1rem;
+  color: #2563eb;
+  margin-top: 1px;
+}
+.bulk-import-modal-footer {
+  background: #f8fafc;
+  border-top: 1px solid #e2e8f0;
+  padding: 12px 20px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+</style>
+
+<script>
+function openImportModal(modalId) {
+  var el = document.getElementById(modalId);
+  if (el) el.style.display = 'flex';
+}
+function closeImportModal(modalId) {
+  var el = document.getElementById(modalId);
+  if (el) el.style.display = 'none';
+}
+function updateSelectedFileName(input, labelId) {
+  var label = document.getElementById(labelId);
+  if (label && input.files && input.files[0]) {
+    label.innerHTML = '<i class="bi bi-file-earmark-check" style="color: #16a34a;"></i> <strong>' + input.files[0].name + '</strong> (' + Math.round(input.files[0].size / 1024) + ' KB)';
+  }
+}
+function handleImportSubmit(form) {
+  var submitBtn = form.querySelector('.btn-import-submit');
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Importing...';
+  }
+  return true;
+}
+</script>

@@ -110,9 +110,51 @@
         </div>
 
         <div class="stk-adj-actions">
-          <button type="submit" class="btn-primary" id="stkAdjBtnSave">Save</button>
+          <button type="submit" class="btn-primary" id="stkAdjBtnSave">{% if edit_pk %}Update{% else %}Save{% endif %}</button>
+          {% if edit_pk %}
+          <a href="{% url 'inventory:stock_adjustment' %}" class="btn-cancel">Cancel</a>
+          {% endif %}
         </div>
       </form>
+    </div>
+  </div>
+
+  <div class="table-card">
+    <div class="table-card-header">
+      <i class="bi bi-list-ul"></i>
+      <h3>Recent stock adjustments ({{ recent|length }})</h3>
+    </div>
+    <div class="table-scroll-body">
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Customer</th>
+            <th>Type</th>
+            <th>Item type</th>
+            <th>Remarks</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in recent %}
+          <tr>
+            <td>{{ row.stk_adj_dt|date:"d-m-Y" }}</td>
+            <td>{{ row.customer.cust_name }}</td>
+            <td>{{ row.stk_adj_type }}</td>
+            <td>{{ row.item_type.item_type_name }}</td>
+            <td>{{ row.remarks|default:"—" }}</td>
+            <td class="col-actions">
+              <a href="{% url 'inventory:stock_adjustment' %}?edit_pk={{ row.pk }}" class="btn-action btn-edit" title="Edit">
+                <i class="bi bi-pencil"></i>
+              </a>
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="6" style="text-align:center;color:var(--text-mid);">No stock adjustments yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
     </div>
   </div>
 </div>

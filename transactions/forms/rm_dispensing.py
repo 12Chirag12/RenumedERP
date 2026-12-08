@@ -152,7 +152,13 @@ class RmDispensingForm(forms.Form):
         self.instance = kwargs.pop('instance', None)
         super().__init__(*args, **kwargs)
         self.fields['customer'].queryset = MstCust.objects.all().order_by('cust_name')
-        self.fields['machine'].queryset = MstMachine.objects.select_related('section').all().order_by('machine_name')
+        gran_machines_qs = MstMachine.objects.select_related('section').filter(
+            models.Q(section__section_name__icontains='granulation') |
+            models.Q(machine_name__icontains='granul')
+        ).order_by('machine_name')
+        if self.instance and self.instance.machine_id:
+            gran_machines_qs = (gran_machines_qs | MstMachine.objects.filter(pk=self.instance.machine_id)).distinct().order_by('machine_name')
+        self.fields['machine'].queryset = gran_machines_qs
         self.fields['product'].queryset = MstProd.objects.none()
         self.fields['specification'].queryset = MstBomRmHed.objects.none()
 
@@ -246,6 +252,17 @@ class RmDispensingForm(forms.Form):
             if d > timezone.localdate():
                 raise forms.ValidationError('Dispensing date cannot be in the future.')
         return d
+
+    def clean_machine(self):
+        machine = self.cleaned_data.get('machine')
+        if machine:
+            is_gran = (
+                (machine.section and 'granulation' in machine.section.section_name.lower()) or
+                ('granul' in machine.machine_name.lower())
+            )
+            if not is_gran and not (self.instance and self.instance.machine_id == machine.pk):
+                raise forms.ValidationError('Please select a machine involved in granulation (e.g. RMG, PLM).')
+        return machine
 
     def clean_remarks(self):
         v = (self.cleaned_data.get('remarks') or '').strip()
@@ -430,23 +447,49 @@ class RmDispensingForm(forms.Form):
         return validated
 
     def _compute_logsheet_rm_disp_complete(self, *, logsheet_id: int, spec_id: int) -> bool:
-        required_stage_ids = set(
-            MstBomRmDtl.objects.filter(spec_id=spec_id)
-            .values_list('stage_id', flat=True)
-            .distinct()
-        )
-        if not required_stage_ids:
+        from masters.models import MstProd
+
+        spec = MstBomRmHed.objects.select_related('product').filter(pk=spec_id).first()
+        if not spec:
             return False
-        recorded_stage_ids = set(
-            TrnlssDtl.objects.filter(
-                dispensing__batch_line_id=logsheet_id,
-                dispensing__specification_id=spec_id,
+
+        def _spec_complete(sid: int) -> bool:
+            req_stages = set(
+                MstBomRmDtl.objects.filter(spec_id=sid)
+                .values_list('stage_id', flat=True)
+                .distinct()
             )
-            .filter(models.Q(issue_qty__gt=0) | models.Q(issue_add_qty__gt=0))
-            .values_list('stage_id', flat=True)
-            .distinct()
-        )
-        return required_stage_ids.issubset(recorded_stage_ids)
+            if not req_stages:
+                return False
+            rec_stages = set(
+                TrnlssDtl.objects.filter(
+                    dispensing__batch_line_id=logsheet_id,
+                    dispensing__specification_id=sid,
+                )
+                .filter(models.Q(issue_qty__gt=0) | models.Q(issue_add_qty__gt=0))
+                .values_list('stage_id', flat=True)
+                .distinct()
+            )
+            return req_stages.issubset(rec_stages)
+
+        if spec.product.tablet_layer == MstProd.LAYER_DOUBLE:
+            # Double-layer: both Layer 1 and Layer 2 specs must be dispensed for this batch.
+            disp_spec_ids = list(
+                TrnlssHed.objects.filter(batch_line_id=logsheet_id)
+                .values_list('specification_id', flat=True)
+                .distinct()
+            )
+            slots_done = set()
+            for sid in disp_spec_ids:
+                s_obj = MstBomRmHed.objects.filter(pk=sid).first()
+                if s_obj and _spec_complete(sid):
+                    slots_done.add(s_obj.layer_slot)
+            return (
+                MstBomRmHed.LAYER_SLOT_FIRST in slots_done
+                and MstBomRmHed.LAYER_SLOT_SECOND in slots_done
+            )
+
+        return _spec_complete(spec_id)
 
     def save(self):
         cd = self.cleaned_data

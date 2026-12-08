@@ -263,6 +263,15 @@ class TrnInwDtl1(models.Model):
         db_column='item_id',
         related_name='inward_lines',
     )
+    product = models.ForeignKey(
+        'masters.MstProd',
+        on_delete=models.PROTECT,
+        db_column='prod_id',
+        null=True,
+        blank=True,
+        related_name='inward_item_lines',
+        verbose_name='Product',
+    )
     pkg_style = models.CharField(
         max_length=30,
         verbose_name='Pkg_Style',
@@ -809,7 +818,7 @@ class TrnBatchHed(models.Model):
         null=True,
         verbose_name='Partial qty (Nos.)',
     )
-    batch_abbr = models.CharField(max_length=10, verbose_name='Batch abbreviation')
+    batch_abbr = models.CharField(max_length=3, verbose_name='Batch abbreviation')
     batch_from = models.IntegerField(verbose_name='Batch range from')
     batch_to = models.IntegerField(verbose_name='Batch range to')
 

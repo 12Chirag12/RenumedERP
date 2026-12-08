@@ -16,6 +16,11 @@
         <h2>RM Dispensing Entry</h2>
         <p>Header details and BOM grid</p>
       </div>
+      <div style="margin-left: auto; display: flex; align-items: center; gap: 10px;">
+        <button type="button" class="btn btn-outline-primary btn-sm" onclick="openImportModal('rmDispImportModal')" style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; font-weight: 500; border-radius: 6px; cursor: pointer;">
+          <i class="bi bi-file-earmark-excel"></i> Bulk Import
+        </button>
+      </div>
     </div>
 
     <div class="cu-card-body">
@@ -213,5 +218,9 @@
       </table>
     </div>
   </div>
+
+  {% url 'transactions:rm_dispensing_bulk_import' as rm_imp_url %}
+  {% url 'transactions:rm_dispensing_template_download' as rm_down_url %}
+  {% include "includes/bulk_import_modal.html" with modal_id="rmDispImportModal" modal_title="RM Dispensing" import_url=rm_imp_url download_url=rm_down_url %}
 </div>
 {% endblock %}

@@ -335,17 +335,24 @@
         .then(function (data) {
           if (reqId !== currentOrdersReqId) return;
           if (typeof destroySearchableDropdownsIn === 'function') destroySearchableDropdownsIn(orderSelect);
-          orderSelect.innerHTML = '<option value="">— Select order —</option>';
-          var seenOrderIds = new Set();
-          (data.orders || []).forEach(function (o) {
-            var oId = String(o.order_id);
-            if (seenOrderIds.has(oId)) return;
-            seenOrderIds.add(oId);
-            var opt = document.createElement('option');
-            opt.value = o.order_id;
-            opt.textContent = o.cust_ord_id + ' · ' + (o.ord_rec_dt || '');
-            orderSelect.appendChild(opt);
-          });
+          var ordersList = data.orders || [];
+          if (ordersList.length === 0) {
+            orderSelect.innerHTML = '<option value="">— No pending orders to allocate —</option>';
+            orderSelect.disabled = true;
+          } else {
+            orderSelect.disabled = false;
+            orderSelect.innerHTML = '<option value="">— Select order —</option>';
+            var seenOrderIds = new Set();
+            ordersList.forEach(function (o) {
+              var oId = String(o.order_id);
+              if (seenOrderIds.has(oId)) return;
+              seenOrderIds.add(oId);
+              var opt = document.createElement('option');
+              opt.value = o.order_id;
+              opt.textContent = o.cust_ord_id + ' · ' + (o.ord_rec_dt || '');
+              orderSelect.appendChild(opt);
+            });
+          }
           rebindSearchableSelect(orderSelect);
         })
         .catch(function () {});

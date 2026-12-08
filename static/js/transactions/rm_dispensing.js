@@ -487,7 +487,14 @@
           '<td>' + esc(r.spec || '') + '</td>' +
           '<td>' + esc(r.stage_count || 0) + '</td>' +
           '<td>' + (ok ? 'Yes' : 'No') + '</td>' +
-          '<td class="col-actions"><a href="' + esc(editHref) + '" class="btn-action btn-edit" title="Edit"><i class="bi bi-pencil"></i></a></td>';
+          '<td class="col-actions">' +
+            '<a href="' + esc(editHref) + '" class="btn-action btn-edit" title="Edit"><i class="bi bi-pencil"></i></a>' +
+            '<button type="button" class="btn-action btn-delete" title="Delete" ' +
+              'data-delete-url="/transactions/rm-dispensing/' + encodeURIComponent(r.dispensing_id) + '/delete/" ' +
+              'data-delete-name="DISP-' + esc(r.dispensing_id) + '" ' +
+              'onclick="openDeleteModal(this.dataset.deleteUrl, this.dataset.deleteName)">' +
+              '<i class="bi bi-trash"></i></button>' +
+          '</td>';
         listBody.appendChild(tr);
       });
     }

@@ -1983,9 +1983,9 @@ class CustomerForm(forms.Form):
                     f'Row {i}: License Details required when Advance License is Y.'
                 )
  
-            if batch_abbr and len(batch_abbr) > 10:
+            if batch_abbr and len(batch_abbr) != 3:
                 raise forms.ValidationError(
-                    f'Row {i}: Batch Abbreviation must be 10 characters or fewer.'
+                    f'Row {i}: Batch Abbreviation must be exactly 3 characters if provided.'
                 )
  
             validated.append({
@@ -2317,6 +2317,13 @@ class BomRmForm(forms.Form):
         empty_label='— Select Product —',
         widget=forms.Select(attrs={'class': 'cu-select searchable-dropdown', 'id': 'bomRmProductSelect'})
     )
+    layer_slot = forms.ChoiceField(
+        required=False,
+        choices=MstBomRmHed.LAYER_SLOT_CHOICES,
+        initial=MstBomRmHed.LAYER_SLOT_SINGLE,
+        label='Layer / Colour',
+        widget=forms.Select(attrs={'class': 'cu-select', 'id': 'bomRmLayerSlotSelect'})
+    )
     machine = forms.ModelChoiceField(
         queryset=MstMachine.objects.none(),
         label='Machine',
@@ -2416,6 +2423,12 @@ class BomRmForm(forms.Form):
         if customer and not MstCustProd.objects.filter(customer=customer, product=product).exists():
             self.add_error('product', 'Select a product mapped to the selected customer.')
             return cleaned
+        if product.tablet_layer == MstProd.LAYER_DOUBLE:
+            slot = (cleaned.get('layer_slot') or '').strip()
+            if slot not in (MstBomRmHed.LAYER_SLOT_FIRST, MstBomRmHed.LAYER_SLOT_SECOND):
+                self.add_error('layer_slot', 'Select Layer 1 or Layer 2 for double-layer products.')
+        else:
+            cleaned['layer_slot'] = MstBomRmHed.LAYER_SLOT_SINGLE
         prod_type = (getattr(product, 'prod_type', None).item_type_name or '').strip().lower()
         if not cleaned.get('no_of_lots'):
             self.add_error('no_of_lots', 'No of Lot is Required.')
@@ -2489,6 +2502,7 @@ class BomRmForm(forms.Form):
         return {
             'customer': self.instance.customer,
             'product': self.instance.product,
+            'layer_slot': self.instance.layer_slot,
             'machine' : self.instance.machine_id,
             'no_of_lots' : self.instance.no_of_lots,
             'shape': self.instance.shape,
@@ -2537,6 +2551,7 @@ class BomRmForm(forms.Form):
             with db_transaction.atomic():
                 fields = dict(
                     spec_name=full_spec, customer=cd['customer'], product=product,
+                    layer_slot=cd.get('layer_slot') or MstBomRmHed.LAYER_SLOT_SINGLE,
                     machine=cd.get('machine'), no_of_lots=cd.get('no_of_lots'),
                     shape=cd.get('shape'), color=cd.get('color'),
                     coating=cd.get('coating'), capsule=cd.get('capsule'),
@@ -2643,6 +2658,7 @@ class BomPmForm(forms.Form):
         return {
             'customer': self.instance.customer,
             'product': self.instance.product,
+            'layer_slot': self.instance.layer_slot,
             'pkg_style': self.instance.pkg_style,
             'batch_size': self.instance.batch_size,
             'batch_nos': self.instance.batch_nos,

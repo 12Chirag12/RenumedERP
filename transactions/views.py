@@ -19,20 +19,24 @@ Infrastructure mirrors masters: get_instance() for ?edit_pk= lookups.
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
+from django.conf import settings
 from django.db import models, transaction
-from django.db.models import Prefetch, Sum
+from django.db.models import Prefetch, Q, Sum
 from django.db.models.deletion import ProtectedError
 from django import forms as django_forms
-from django.http import JsonResponse
+from django.http import JsonResponse, FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_POST
 from django.views import View
 from django.utils import timezone
 from datetime import timedelta
+import os
 
 from django.utils.dateparse import parse_date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+
+from transactions.excel_import import RMDispensingExcelImporter
 
 from masters.models import (
     MstBomRmDtl,
@@ -74,6 +78,7 @@ from .models import (
     LOGSHEET_SHIFT_DAY,
     LOGSHEET_SHIFT_NIGHT,
     TrnBatchDtl,
+    TrnBatchHed,
     TrnDpr,
     TrnDprInputBatch,
     TrnInwDtl1,
@@ -120,10 +125,19 @@ def get_inward_edit_instance(pk):
     )
 
 
-def _inward_recent_queryset():
+def _current_march_window(today=None):
+    from datetime import date
+
+    today = today or timezone.localdate()
+    if (today.month, today.day) >= (3, 30):
+        return date(today.year, 3, 30), date(today.year + 1, 3, 30)
+    return date(today.year - 1, 3, 30), date(today.year, 3, 30)
+
+
+def _inward_recent_queryset(show_all=False):
     lines_qs = TrnInwDtl1.objects.select_related('item').order_by('dtl1_id')
     batches_qs = TrnInwDtl2.objects.select_related('product', 'item').order_by('dtl2_id')
-    return (
+    qs = (
         TrnInwHed.objects.select_related(
             'customer', 'supplier', 'grn_category', 'transporter',
         )
@@ -131,8 +145,11 @@ def _inward_recent_queryset():
             Prefetch('lines', queryset=lines_qs),
             Prefetch('batch_lines', queryset=batches_qs),
         )
-        .order_by('-inward_id')[:40]
     )
+    if not show_all:
+        start_dt, end_dt = _current_march_window()
+        qs = qs.filter(inward_dt__gte=start_dt, inward_dt__lte=end_dt)
+    return qs.order_by('-inward_id')
 
 
 
@@ -189,7 +206,7 @@ def inward_view(request):
             except ValidationError as exc:
                 if getattr(exc, 'error_dict', None):
                     for field, errs in exc.error_dict.items():
-                        form.add_error(field, errs)
+                        form.add_error(field if field in form.fields else None, errs)
                 else:
                     form.add_error(None, exc)
             else:
@@ -223,7 +240,8 @@ def inward_view(request):
     }
     ctx = {
         'form': form,
-        'recent': _inward_recent_queryset(),
+        'recent': _inward_recent_queryset(show_all=request.GET.get('show_all') == '1'),
+        'show_all': request.GET.get('show_all') == '1',
         'edit_instance': instance,
         'start_step': start_step,
         'inward_ajax_urls': _inward_ajax_urls(),
@@ -362,12 +380,12 @@ def get_sales_order_edit_instance(pk):
     )
 
 
-def _sales_order_recent_queryset():
-    return (
-        TrnSlsOrdHed.objects.select_related('customer')
-        .prefetch_related('lines')
-        .order_by('-order_id')[:40]
-    )
+def _sales_order_recent_queryset(show_all=False):
+    qs = TrnSlsOrdHed.objects.select_related('customer').prefetch_related('lines')
+    if not show_all:
+        start_dt, end_dt = _current_march_window()
+        qs = qs.filter(ord_rec_dt__gte=start_dt, ord_rec_dt__lte=end_dt)
+    return qs.order_by('-order_id')
 
 
 def _sales_order_products_payload():
@@ -400,7 +418,7 @@ def sales_order_view(request):
             except ValidationError as exc:
                 if getattr(exc, 'error_dict', None):
                     for field, errs in exc.error_dict.items():
-                        form.add_error(field, errs)
+                        form.add_error(field if field in form.fields else None, errs)
                 else:
                     form.add_error(None, exc)
                 header_error_fields = {
@@ -452,7 +470,8 @@ def sales_order_view(request):
     }
     ctx = {
         'form': form,
-        'recent': _sales_order_recent_queryset(),
+        'recent': _sales_order_recent_queryset(show_all=request.GET.get('show_all') == '1'),
+        'show_all': request.GET.get('show_all') == '1',
         'edit_instance': instance,
         'start_step': start_step,
         'sales_order_ajax_urls': _sales_order_ajax_urls(),
@@ -540,31 +559,104 @@ def _batch_alloc_ajax_urls():
 
 @login_required
 def batch_allocation_view(request):
+    try:
+        edit_pk = int(request.GET.get('edit_pk') or request.POST.get('edit_pk') or 0)
+    except (TypeError, ValueError):
+        edit_pk = 0
+
+    edit_instance = None
+    if edit_pk:
+        edit_instance = get_object_or_404(
+            TrnBatchHed.objects.select_related('customer', 'order_line__order', 'order_line__product').prefetch_related('lines'),
+            pk=edit_pk,
+        )
+        if edit_instance.lines.filter(log_sheet_flg='Y').exists():
+            messages.error(request, 'Cannot edit: log sheet already created for one or more batches.')
+            return redirect('transactions:batch_allocation')
+
     if request.method == 'POST':
-        form = BatchAllocationForm(request.POST)
-        if form.is_valid():
+        if edit_instance:
+            mfg_raw = (request.POST.get('mfg_dt') or '').strip()
+            exp_raw = (request.POST.get('exp_dt') or '').strip()
+            from .forms.batch_allocation import _format_mmm_yyyy
             try:
-                form.save()
+                mfg_str = _format_mmm_yyyy(mfg_raw, 'MFG date')
+                exp_str = _format_mmm_yyyy(exp_raw, 'EXP date')
+                if mfg_raw >= exp_raw:
+                    raise django_forms.ValidationError('EXP date must be after MFG date.')
             except django_forms.ValidationError as exc:
-                if getattr(exc, 'error_dict', None):
-                    for field, errs in exc.error_dict.items():
-                        form.add_error(field, errs)
-                else:
-                    form.add_error(None, exc)
+                messages.error(request, exc.message)
+                form = BatchAllocationForm()
             else:
-                messages.success(request, 'Batches generated successfully.')
+                with db_transaction.atomic():
+                    edit_instance.mfg_dt = mfg_str
+                    edit_instance.exp_dt = exp_str
+                    edit_instance.save(update_fields=['mfg_dt', 'exp_dt'])
+                    edit_instance.lines.update(mfg_dt=mfg_str, exp_dt=exp_str)
+                messages.success(request, 'Batch allocation updated successfully.')
                 return redirect('transactions:batch_allocation')
+        else:
+            form = BatchAllocationForm(request.POST)
+            if form.is_valid():
+                try:
+                    form.save()
+                except django_forms.ValidationError as exc:
+                    if getattr(exc, 'error_dict', None):
+                        for field, errs in exc.error_dict.items():
+                            form.add_error(field if field in form.fields else None, errs)
+                    else:
+                        form.add_error(None, exc)
+                else:
+                    messages.success(request, 'Batches generated successfully.')
+                    return redirect('transactions:batch_allocation')
     else:
         form = BatchAllocationForm()
+
+    show_all = request.GET.get('show_all') == '1'
+    recent_qs = (
+        TrnBatchHed.objects.select_related(
+            'customer', 'order_line__order', 'order_line__product',
+        )
+        .prefetch_related('lines')
+    )
+    if not show_all:
+        start_dt, end_dt = _current_march_window()
+        recent_qs = recent_qs.filter(
+            order_line__order__ord_rec_dt__gte=start_dt,
+            order_line__order__ord_rec_dt__lte=end_dt,
+        )
+    recent = list(recent_qs.order_by('-batch_id'))
 
     return render(
         request,
         'transactions/batch_allocation_form.html',
         {
             'form': form,
+            'edit_instance': edit_instance,
+            'recent': recent,
+            'show_all': show_all,
             'batch_alloc_ajax_urls': _batch_alloc_ajax_urls(),
         },
     )
+
+
+@login_required
+@require_POST
+def batch_allocation_delete_view(request, pk):
+    hed = get_object_or_404(
+        TrnBatchHed.objects.select_related('order_line').prefetch_related('lines'),
+        pk=pk,
+    )
+    if hed.lines.filter(log_sheet_flg='Y').exists():
+        messages.error(request, 'Cannot delete: log sheet already created for one or more batches.')
+        return redirect('transactions:batch_allocation')
+    with db_transaction.atomic():
+        order_line_id = hed.order_line_id
+        hed.lines.all().delete()
+        hed.delete()
+        TrnSlsOrdDtl1.objects.filter(pk=order_line_id).update(is_completed=False)
+    messages.success(request, 'Batch allocation deleted successfully.')
+    return redirect('transactions:batch_allocation')
 
 
 @login_required
@@ -574,15 +666,42 @@ def batch_allocation_orders_ajax(request):
         cust_id = int(request.GET.get('cust_id', ''))
     except ValueError:
         return JsonResponse({'error': 'Invalid cust_id'}, status=400)
-    rows = list(
+
+    # Return only sales orders that have at least one unallocated product line
+    orders_qs = (
         TrnSlsOrdHed.objects.filter(customer_id=cust_id)
-        .order_by('-order_id')
-        .values('order_id', 'cust_ord_id', 'ord_rec_dt')[:250]
+        .prefetch_related(
+            Prefetch(
+                'lines',
+                queryset=TrnSlsOrdDtl1.objects.select_related('product', 'packing_style').prefetch_related('batch_headers__lines')
+            )
+        )
+        .order_by('-ord_rec_dt', '-order_id')
     )
-    for r in rows:
-        d = r.get('ord_rec_dt')
-        r['ord_rec_dt'] = d.isoformat() if d else ''
+
+    rows = []
+    for o in orders_qs:
+        lines = list(o.lines.all())
+        if not lines:
+            continue
+        has_pending_allocation = False
+        for ln in lines:
+            if getattr(ln, 'is_completed', False):
+                continue
+            rem_l, _ = batch_allocation_remaining_qty(ln)
+            if rem_l > 0:
+                has_pending_allocation = True
+                break
+        if has_pending_allocation:
+            d = o.ord_rec_dt
+            rows.append({
+                'order_id': o.order_id,
+                'cust_ord_id': o.cust_ord_id,
+                'ord_rec_dt': d.isoformat() if d else '',
+            })
+
     return JsonResponse({'orders': rows})
+
 
 
 @login_required
@@ -725,7 +844,7 @@ def log_sheet_view(request):
             except django_forms.ValidationError as exc:
                 if getattr(exc, 'error_dict', None):
                     for field, errs in exc.error_dict.items():
-                        form.add_error(field, errs)
+                        form.add_error(field if field in form.fields else None, errs)
                 else:
                     form.add_error(None, exc)
             else:
@@ -979,8 +1098,8 @@ def logsheet_list_ajax(request):
         return JsonResponse({'error': 'Start and end dates are required (YYYY-MM-DD).'}, status=400)
     if end_d < start_d:
         return JsonResponse({'error': 'End date must be on or after start date.'}, status=400)
-    if (end_d - start_d).days > 90:
-        return JsonResponse({'error': 'Date range must not exceed 90 days.'}, status=400)
+    if (end_d - start_d).days > 366:
+        return JsonResponse({'error': 'Date range must not exceed 366 days.'}, status=400)
 
     qs = (
         TrnLogSheet.objects.filter(gran_dt__range=(start_d, end_d))
@@ -1048,6 +1167,29 @@ def get_rm_dispensing_edit_instance(pk):
 
 
 @login_required
+@require_POST
+def rm_dispensing_delete_view(request, pk):
+    from inventory.transaction_posting import reverse_rm_dispensing_from_inventory
+
+    hed = get_object_or_404(
+        TrnlssHed.objects.select_related('batch_line'),
+        pk=pk,
+    )
+    try:
+        with db_transaction.atomic():
+            reverse_rm_dispensing_from_inventory(hed)
+            batch_line_id = hed.batch_line_id
+            hed.lines.all().delete()
+            hed.delete()
+            if batch_line_id:
+                TrnLogSheet.objects.filter(pk=batch_line_id).update(is_rm_disp_complete=False)
+        messages.success(request, 'RM dispensing deleted successfully.')
+    except Exception as exc:
+        messages.error(request, f'Cannot delete RM dispensing: {exc}')
+    return redirect('transactions:rm_dispensing')
+
+
+@login_required
 def rm_dispensing_view(request):
     """
     RM dispensing entry.
@@ -1064,7 +1206,7 @@ def rm_dispensing_view(request):
             except ValidationError as exc:
                 if getattr(exc, 'error_dict', None):
                     for field, errs in exc.error_dict.items():
-                        form.add_error(field, errs)
+                        form.add_error(field if field in form.fields else None, errs)
                 else:
                     form.add_error(None, exc)
             else:
@@ -1201,13 +1343,19 @@ def rm_dispensing_specs_ajax(request):
     except ValueError:
         return JsonResponse({'error': 'Invalid parameters'}, status=400)
 
-    specs = list(
+    specs_qs = (
         MstBomRmHed.objects.filter(customer_id=cust_id, product_id=prod_id)
+        .select_related('product')
         .order_by('-spec_id')
-        .values('spec_id', 'spec_name', 'batch_size')
     )
-    for s in specs:
-        s['batch_size'] = str(s.get('batch_size') or '')
+    specs = [
+        {
+            'spec_id': s.spec_id,
+            'spec_name': s.spec_display,
+            'batch_size': str(s.batch_size or ''),
+        }
+        for s in specs_qs
+    ]
     return JsonResponse({'specs': specs})
 
 
@@ -1368,7 +1516,7 @@ def rm_dispensing_list_ajax(request):
             'product': hed.product.prod_name if hed.product else '',
             'batch_no': batch_no,
             'slot_label': slot_lbl,
-            'spec': hed.specification.spec_name if hed.specification else '',
+            'spec': hed.specification.spec_display if hed.specification else '',
             'stage_count': int(stage_counts.get(hed.dispensing_id) or 0),
             'rm_complete': (hed.batch_line.rm_disp_flg if hed.batch_line else 'N'),
         })
@@ -1479,7 +1627,7 @@ def dpr_view(request):
             except django_forms.ValidationError as exc:
                 if getattr(exc, 'error_dict', None):
                     for field, errs in exc.error_dict.items():
-                        form.add_error(field, errs)
+                        form.add_error(field if field in form.fields else None, errs)
                 else:
                     form.add_error(None, exc)
             else:
@@ -1684,13 +1832,19 @@ def dpr_specs_ajax(request):
         prod_id = int(request.GET.get('prod_id', ''))
     except ValueError:
         return JsonResponse({'error': 'Invalid parameters'}, status=400)
-    specs = list(
+    specs_qs = (
         MstBomRmHed.objects.filter(customer_id=cust_id, product_id=prod_id)
+        .select_related('product')
         .order_by('-spec_id')
-        .values('spec_id', 'spec_name', 'batch_size')
     )
-    for s in specs:
-        s['batch_size'] = str(s.get('batch_size') or '')
+    specs = [
+        {
+            'spec_id': s.spec_id,
+            'spec_name': s.spec_display,
+            'batch_size': str(s.batch_size or ''),
+        }
+        for s in specs_qs
+    ]
     return JsonResponse({'specs': specs})
 
 
@@ -1823,7 +1977,7 @@ def pkg_cont_view(request):
             except ValidationError as exc:
                 if getattr(exc, 'error_dict', None):
                     for field, errs in exc.error_dict.items():
-                        form.add_error(field, errs)
+                        form.add_error(field if field in form.fields else None, errs)
                 else:
                     form.add_error(None, exc)
             else:
@@ -1992,7 +2146,7 @@ def get_sales_invoice_edit_instance(pk):
 def _sales_invoice_recent_queryset():
     return (
         TrnSlsHed.objects.select_related('customer')
-        .order_by('-invoice_id')[:40]
+        .order_by('-invoice_id')
     )
 
 
@@ -2030,7 +2184,7 @@ def sales_invoice_view(request):
             except ValidationError as exc:
                 if getattr(exc, 'error_dict', None):
                     for field, errs in exc.error_dict.items():
-                        form.add_error(field, errs)
+                        form.add_error(field if field in form.fields else None, errs)
                 else:
                     form.add_error(None, exc)
                 if 'lines_json' in form.errors:
@@ -2278,5 +2432,53 @@ def sales_invoice_orders_ajax(request):
             )
             rows = list(extra) + rows
     return JsonResponse({'orders': rows})
+
+
+# =============================================================================
+# RM DISPENSING BULK EXCEL IMPORT & TEMPLATE DOWNLOAD VIEWS
+# =============================================================================
+
+def _download_template_file(filename):
+    file_path = os.path.join(settings.BASE_DIR, 'import_templates', filename)
+    if not os.path.exists(file_path):
+        raise Http404(f"Template file {filename} not found.")
+    return FileResponse(
+        open(file_path, 'rb'),
+        as_attachment=True,
+        filename=filename,
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
+
+
+@login_required
+def rm_dispensing_bulk_import_view(request):
+    if request.method != 'POST':
+        return redirect('transactions:rm_dispensing')
+    excel_file = request.FILES.get('excel_file')
+    if not excel_file:
+        messages.error(request, 'Please select an Excel file (.xlsx) to import.')
+        return redirect('transactions:rm_dispensing')
+    if not excel_file.name.lower().endswith(('.xlsx', '.xlsm')):
+        messages.error(request, 'Invalid file format. Please upload a standard Excel workbook (.xlsx).')
+        return redirect('transactions:rm_dispensing')
+    try:
+        importer = RMDispensingExcelImporter(excel_file)
+        ok, msgs = importer.run()
+        if ok:
+            for m in msgs:
+                messages.success(request, m)
+        else:
+            for m in msgs:
+                messages.error(request, m)
+    except Exception as exc:
+        messages.error(request, f'Failed to process RM Dispensing Excel file: {exc}')
+    return redirect('transactions:rm_dispensing')
+
+
+@login_required
+@require_GET
+def rm_dispensing_template_download_view(request):
+    return _download_template_file('RM_Dispensing_Import_Template.xlsx')
+
 
 

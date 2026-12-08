@@ -991,6 +991,11 @@ def stock_adjustment_view(request):
         except json.JSONDecodeError:
             pass
 
+    recent = list(
+        TrnStkAdjHed.objects.select_related('customer', 'item_type')
+        .order_by('-stk_adj_id')[:100]
+    )
+
     return render(
         request,
         'inventory/stock_adjustment.html',
@@ -1000,5 +1005,6 @@ def stock_adjustment_view(request):
             'initial_doc': display_initial,
             'edit_pk': edit_pk or None,
             'today': date.today().isoformat(),
+            'recent': recent,
         },
     )

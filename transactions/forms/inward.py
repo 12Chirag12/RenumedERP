@@ -271,6 +271,7 @@ class InwardForm(forms.Form):
                 batches = batch_map.get(d1.item_id, [])
             lines.append({
                 'item_id': d1.item_id,
+                'prod_id': d1.product_id or '',
                 'pkg_style': d1.pkg_style,
                 'qty': str(d1.quantity),
                 'rate': str(d1.rate),
@@ -481,8 +482,16 @@ class InwardForm(forms.Form):
                     raise forms.ValidationError(
                         f'Line {idx}: turn on Use batch details before adding batches.'
                     )
+                line_prod_raw = row.get('prod_id')
+                line_prod = None
+                if line_prod_raw not in (None, '', 0, '0'):
+                    try:
+                        line_prod = MstProd.objects.get(pk=int(line_prod_raw))
+                    except (MstProd.DoesNotExist, TypeError, ValueError):
+                        raise forms.ValidationError(f'Line {idx}: invalid product.')
                 validated.append({
                     'item': item,
+                    'product': line_prod,
                     'pkg_style': pkg_style,
                     'qty': qty,
                     'rate': rate,
@@ -590,8 +599,17 @@ class InwardForm(forms.Form):
                     f'Line {idx}: sum of batch quantities ({batch_sum}) must equal line quantity ({qty}).'
                 )
 
+            line_prod_raw = row.get('prod_id')
+            line_prod = None
+            if line_prod_raw not in (None, '', 0, '0'):
+                try:
+                    line_prod = MstProd.objects.get(pk=int(line_prod_raw))
+                except (MstProd.DoesNotExist, TypeError, ValueError):
+                    raise forms.ValidationError(f'Line {idx}: invalid product.')
+
             validated.append({
                 'item': item,
+                'product': line_prod,
                 'pkg_style': pkg_style,
                 'qty': qty,
                 'rate': rate,
@@ -671,6 +689,7 @@ class InwardForm(forms.Form):
                     d1 = TrnInwDtl1(
                         inward=hed,
                         item=line['item'],
+                        product=line['product'],
                         pkg_style=line['pkg_style'],
                         quantity=line['qty'],
                         uom=line['uom'],

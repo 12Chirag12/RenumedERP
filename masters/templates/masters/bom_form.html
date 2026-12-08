@@ -73,6 +73,11 @@
               </div>
 
               <div id="rmFields" {% if bom_type != 'rm' %}style="display:none;"{% endif %}>
+                <div class="cu-field" id="bomRmLayerSlotWrap" style="display:none;">
+                  <label class="cu-label">Layer / Colour <span class="req">*</span></label>
+                  {{ form.layer_slot }}
+                  {% if form.layer_slot.errors %}<span class="field-error">{{ form.layer_slot.errors.0 }}</span>{% endif %}
+                </div>
                 <div class="cu-row-2">
                   <div class="cu-field"><label class="cu-label">Machine <span class="req">*</label>{{ form.machine }}{% if form.machine.errors %}<span class="field-error">{{ form.machine.errors.0 }}</span>{% endif %}</div>
                   <div class="cu-field"><label class="cu-label">No of Lots <span class="req">*</span></label>{{ form.no_of_lots }}{% if form.no_of_lots.errors %}<span class="field-error">{{ form.no_of_lots.errors.0 }}</span>{% endif %}</div>

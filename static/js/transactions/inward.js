@@ -348,7 +348,7 @@ function initPage_inward() {
   setStep(initialStep === 2 ? 2 : 1);
 
   function productOptions(selected) {
-    var o = '<option value=""></option>';
+    var o = '<option value="">— Select Product —</option>';
     products.forEach(function (p) {
       o += '<option value="' + p.prod_id + '"' +
         (String(p.prod_id) === String(selected) ? ' selected' : '') + '>' +
@@ -358,7 +358,7 @@ function initPage_inward() {
   }
 
   function itemOptionsHtml(selected) {
-    var o = '<option value=""></option>';
+    var o = '<option value="">— Select Item —</option>';
     state.itemOptions.forEach(function (i) {
       o += '<option value="' + i.item_id + '"' +
         (String(i.item_id) === String(selected) ? ' selected' : '') + '>' +
@@ -404,6 +404,7 @@ function initPage_inward() {
     state.lines.forEach(function (line) {
       var row = {
         item_id: line.item_id ? parseInt(line.item_id, 10) : null,
+        prod_id: line.prod_id ? parseInt(line.prod_id, 10) : '',
         pkg_style: line.pkg_style,
         qty: line.qty,
         rate: line.rate,
@@ -546,6 +547,10 @@ function initPage_inward() {
           '<label>Item <span class="req">*</span></label>' +
           '<select class="cu-select searchable-dropdown inw-item-select" data-idx="' + idx + '">' +
           itemOptionsHtml(line.item_id) + '</select></div>' +
+        '<div class="inw-cell">' +
+          '<label>Product</label>' +
+          '<select class="cu-select searchable-dropdown inw-line-prod" data-idx="' + idx + '">' +
+          productOptions(line.prod_id) + '</select></div>' +
           '<div class="inw-cell"><label>Packing style <span class="req">*</span></label>' +
           '<input type="text" maxlength="30" class="cu-input inw-pkg" value="' + 
           escHtml(line.pkg_style) + '" placeholder="e.g. 25 Kg Drum"></div>' +
@@ -678,6 +683,15 @@ function initPage_inward() {
           onItemChange(idx, itemSel.value);
         });
       }
+      var lineProdSel = card.querySelector('.inw-line-prod');
+      if (lineProdSel) {
+        lineProdSel.addEventListener('change', function () {
+          if (state.lines[idx]) {
+            state.lines[idx].prod_id = lineProdSel.value || '';
+            serialize();
+          }
+        });
+      }
       var pkg_StyleIn = card.querySelector('.inw-pkg');
       if (pkg_StyleIn) {
         pkg_StyleIn.addEventListener('input', function () {
@@ -756,6 +770,7 @@ function initPage_inward() {
     }
     state.lines.push({
       item_id: '',
+      prod_id: '',
       pkg_style: '',
       qty: '',
       rate: '',
@@ -1269,6 +1284,7 @@ function initPage_inward() {
           : [];
         state.lines.push({
           item_id: row.item_id || '',
+          prod_id: row.prod_id != null ? String(row.prod_id) : '',
           pkg_style: row.pkg_style != null ? String(row.pkg_style) : '',
           qty: row.qty != null ? String(row.qty) : '',
           rate: row.rate != null && row.rate !== '' ? String(row.rate) : '0',

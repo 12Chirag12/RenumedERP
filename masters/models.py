@@ -892,7 +892,7 @@ class MstCustProd(models.Model):
       twice for the same customer.
     - adv_license: Y/N, default N.
     - license_details: mandatory when adv_license = Y.
-    - batch_abbr: optional (up to 10 chars).
+    - batch_abbr: up to 3 chars (letters/symbols), optional.
     """
 
     cust_prod_id = models.AutoField(primary_key=True)
@@ -925,7 +925,7 @@ class MstCustProd(models.Model):
     )
 
     batch_abbr = models.CharField(
-        max_length=10, blank=True, default='', verbose_name='Batch Abbreviation',
+        max_length=3, blank=True, default='', verbose_name='Batch Abbreviation',
     )
 
     class Meta:
@@ -947,6 +947,15 @@ class MstCustProd(models.Model):
 #  BOM RELATED MODELS
 # ═══════════════════════════════════════════════════════════════
 class MstBomRmHed(models.Model):
+    LAYER_SLOT_SINGLE = 'S'
+    LAYER_SLOT_FIRST = '1'
+    LAYER_SLOT_SECOND = '2'
+    LAYER_SLOT_CHOICES = [
+        (LAYER_SLOT_SINGLE, 'Single layer'),
+        (LAYER_SLOT_FIRST, 'First colour'),
+        (LAYER_SLOT_SECOND, 'Second colour'),
+    ]
+
     spec_id = models.AutoField(primary_key=True)
     spec_name = models.CharField(max_length=300, verbose_name='Specification Name')
     machine = models.ForeignKey(
@@ -994,6 +1003,13 @@ class MstBomRmHed(models.Model):
         help_text='Derived: batch size × 100,000.',
     )
     is_locked = models.BooleanField(default=False, verbose_name='Locked')
+    layer_slot = models.CharField(
+        max_length=1,
+        choices=LAYER_SLOT_CHOICES,
+        default=LAYER_SLOT_SINGLE,
+        verbose_name='Layer / colour slot',
+        help_text='S = single-layer product; 1 / 2 = first or second colour for double-layer.',
+    )
 
     class Meta:
         db_table = 'MstBomRmHed'
@@ -1002,13 +1018,26 @@ class MstBomRmHed(models.Model):
         ordering = ['-spec_id']
         constraints = [
             models.UniqueConstraint(
-                fields=['spec_name', 'product'],
+                fields=['spec_name', 'product', 'layer_slot'],
                 name='unique_bom_rm_specname_product',
             ),
         ]
 
+    @property
+    def layer_label(self):
+        if self.layer_slot == self.LAYER_SLOT_FIRST:
+            return (self.product.first_color or 'Layer 1').strip()
+        if self.layer_slot == self.LAYER_SLOT_SECOND:
+            return (self.product.second_color or 'Layer 2').strip()
+        return ''
+
+    @property
+    def spec_display(self):
+        lbl = self.layer_label
+        return f'{self.spec_name} ({lbl})' if lbl else self.spec_name
+
     def __str__(self):
-        return self.spec_name
+        return self.spec_display
 
 
 class MstBomRmDtl(models.Model):
@@ -1048,6 +1077,15 @@ class MstBomRmDtl(models.Model):
 
 
 class MstBomPmHed(models.Model):
+    LAYER_SLOT_SINGLE = 'S'
+    LAYER_SLOT_FIRST = '1'
+    LAYER_SLOT_SECOND = '2'
+    LAYER_SLOT_CHOICES = [
+        (LAYER_SLOT_SINGLE, 'Single layer'),
+        (LAYER_SLOT_FIRST, 'First colour'),
+        (LAYER_SLOT_SECOND, 'Second colour'),
+    ]
+
     spec_id = models.AutoField(primary_key=True)
     spec_name = models.CharField(max_length=300, verbose_name='Specification Name')
     customer = models.ForeignKey(

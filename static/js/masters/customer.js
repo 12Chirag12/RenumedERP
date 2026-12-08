@@ -345,7 +345,7 @@ function initPage_customer() {
                'value="' + escHtml(licDet) + '" ' + (licDis ? 'disabled' : '') + ' />' +
       '</td>' +
       '<td>' +
-        '<input type="text" class="grid-input batch-abbr" placeholder="e.g. ABC" maxlength="10" ' +
+        '<input type="text" class="grid-input batch-abbr" placeholder="ABC" maxlength="3" ' +
                'value="' + escHtml(batch) + '" />' +
       '</td>' +
       '<td style="text-align:center;">' +
@@ -489,8 +489,8 @@ function initPage_customer() {
         addCellErr(licDet, 'Required when Adv-Lic is Y'); valid = false;
       }
 
-      if (batch && batch.length > 10) {
-        addCellErr(batchEl, 'Max 10 characters'); valid = false;
+      if (batch && batch.length !== 3) {
+        addCellErr(batchEl, 'Must be 3 characters if entered'); valid = false;
       }
 
       result.push({

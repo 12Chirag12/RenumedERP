@@ -56,6 +56,7 @@ urlpatterns = [
         name='sales_invoice_order_products_ajax',
     ),
     path('transactions/batch-allocation/', views.batch_allocation_view, name='batch_allocation'),
+    path('transactions/batch-allocation/<int:pk>/delete/', views.batch_allocation_delete_view, name='batch_allocation_delete'),
     path(
         'transactions/ajax/batch-allocation/orders/',
         views.batch_allocation_orders_ajax,
@@ -99,6 +100,17 @@ urlpatterns = [
         name='logsheet_list_ajax',
     ),
     path('transactions/rm-dispensing/', views.rm_dispensing_view, name='rm_dispensing'),
+    path('transactions/rm-dispensing/<int:pk>/delete/', views.rm_dispensing_delete_view, name='rm_dispensing_delete'),
+    path(
+        'transactions/rm-dispensing/import/',
+        views.rm_dispensing_bulk_import_view,
+        name='rm_dispensing_bulk_import',
+    ),
+    path(
+        'transactions/rm-dispensing/template/download/',
+        views.rm_dispensing_template_download_view,
+        name='rm_dispensing_template_download',
+    ),
     path(
         'transactions/ajax/rm-dispensing/customer-products/',
         views.rm_dispensing_customer_products_ajax,

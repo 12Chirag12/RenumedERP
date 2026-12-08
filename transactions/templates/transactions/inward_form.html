@@ -231,9 +231,16 @@
   </div>
 
   <div class="table-card">
-    <div class="table-card-header">
-      <i class="bi bi-list-ul"></i>
-      <h3>Recent inwards ({{ recent|length }})</h3>
+    <div class="table-card-header" style="display:flex;justify-content:space-between;align-items:center;">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <i class="bi bi-list-ul"></i>
+        <h3>Recent inwards ({{ recent|length }})</h3>
+      </div>
+      {% if show_all %}
+      <a href="{% url 'transactions:inward' %}" class="btn-cancel" style="padding:4px 10px;font-size:12px;">Current year</a>
+      {% else %}
+      <a href="{% url 'transactions:inward' %}?show_all=1" class="btn-cancel" style="padding:4px 10px;font-size:12px;">Show all</a>
+      {% endif %}
     </div>
     <div class="table-scroll-body">
       <table>

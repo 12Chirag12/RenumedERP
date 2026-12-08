@@ -98,8 +98,8 @@ class CustomerMasterTests(TestCase):
         self.assertEqual(cust_prods[0].batch_abbr, '')
         self.assertEqual(cust_prods[1].batch_abbr, 'DEL')
 
-    def test_clean_products_json_allows_any_batch_abbr_length_up_to_10(self):
-        """Batch abbreviation can be any length (e.g. 2, 4 chars) and not restricted to exactly 3 chars."""
+    def test_clean_products_json_rejects_invalid_batch_abbr_length(self):
+        """When batch abbreviation is entered, it must be exactly 3 characters."""
         form = CustomerForm(data={
             'cust_name': 'Epsilon Care',
             'short_name': 'EPS',
@@ -108,30 +108,11 @@ class CustomerMasterTests(TestCase):
             'pin_code': '400005',
             'products_json': json.dumps([
                 {'prod_id': self.prod1.prod_id, 'adv_license': 'N', 'license_details': '', 'batch_abbr': 'EP'},
-                {'prod_id': self.prod2.prod_id, 'adv_license': 'N', 'license_details': '', 'batch_abbr': 'FOUR'},
-            ])
-        })
-        self.assertTrue(form.is_valid(), form.errors)
-        cust = form.save()
-        cust_prods = list(cust.cust_products.order_by('cust_prod_id'))
-        self.assertEqual(cust_prods[0].batch_abbr, 'EP')
-        self.assertEqual(cust_prods[1].batch_abbr, 'FOUR')
-
-    def test_clean_products_json_rejects_batch_abbr_over_10_chars(self):
-        """Batch abbreviation over 10 chars is rejected."""
-        form = CustomerForm(data={
-            'cust_name': 'Zeta Health',
-            'short_name': 'ZETA',
-            'address': '303 Zeta Rd',
-            'state': self.state.pk,
-            'pin_code': '400006',
-            'products_json': json.dumps([
-                {'prod_id': self.prod1.prod_id, 'adv_license': 'N', 'license_details': '', 'batch_abbr': 'TOOLONGABBR123'},
             ])
         })
         self.assertFalse(form.is_valid())
         self.assertIn('products_json', form.errors)
-        self.assertIn('10 characters or fewer', form.errors['products_json'][0])
+        self.assertIn('exactly 3 characters', form.errors['products_json'][0])
 
 
 class OperatorFormTests(TestCase):
@@ -320,4 +301,95 @@ class ItemMasterUomConversionTests(TestCase):
         data = response.json()
         self.assertEqual(data['uom_id'], self.uom_gm.uom_id)
         self.assertEqual(data['uom_name'], 'GM')
+
+
+class ItemSafeDeleteTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        from datetime import date
+        from django.contrib.auth.models import User
+        from masters.models import MstCust, MstState
+        from inventory.models import InventoryStock, StockDtl, StockHed
+        from inventory.services import get_or_create_financial_year_for_date
+
+        cls.user = User.objects.create_user(username='item_del_tester', password='pw')
+        cls.state = MstState.objects.create(state_name='Maharashtra')
+        cls.cust = MstCust.objects.create(
+            cust_name='Safe Delete Cust',
+            state=cls.state,
+        )
+        cls.fy = get_or_create_financial_year_for_date(date(2026, 5, 1))
+        cls.cat = MstProdCat.objects.create(prod_cat_id='RM', prod_cat_name='Raw Material')
+        cls.item_type = MstItemType.objects.create(item_type_name='API', item_category=cls.cat)
+        cls.uom = MstUom.objects.create(uom_name='KG')
+        cls.StockHed = StockHed
+        cls.StockDtl = StockDtl
+        cls.InventoryStock = InventoryStock
+
+    def test_delete_item_with_zero_balance_reversed_stock_succeeds(self):
+        item = MstItem.objects.create(
+            item_name='Reversed PVC',
+            item_type=self.item_type,
+            item_category=self.cat,
+            uom=self.uom,
+        )
+        hed = self.StockHed.objects.create(
+            customer=self.cust,
+            item=item,
+            item_category=self.cat,
+            financial_year=self.fy,
+            op_date='2026-05-01',
+            closing_qty=0,
+            reserved_qty=0,
+            is_closed=True,
+        )
+        self.StockDtl.objects.create(
+            stock=hed,
+            tran_id='INW',
+            trn_type='R',
+            trn_no='RM-00001',
+            trn_date='2026-05-01',
+            quantity=10,
+            source_line_id='INW:1',
+        )
+        self.InventoryStock.objects.create(
+            customer=self.cust,
+            item=item,
+            item_category=self.cat,
+            qty=0,
+            reserved_qty=0,
+            is_closed=True,
+            opened_in_fy=self.fy,
+        )
+
+        self.client.force_login(self.user)
+        resp = self.client.post(reverse('item_delete', args=[item.pk]))
+        self.assertEqual(resp.status_code, 302)
+        self.assertFalse(MstItem.objects.filter(pk=item.pk).exists())
+        self.assertFalse(self.StockHed.objects.filter(pk=hed.pk).exists())
+
+    def test_delete_item_with_nonzero_stock_is_blocked(self):
+        item = MstItem.objects.create(
+            item_name='Active PVC',
+            item_type=self.item_type,
+            item_category=self.cat,
+            uom=self.uom,
+        )
+        self.StockHed.objects.create(
+            customer=self.cust,
+            item=item,
+            item_category=self.cat,
+            financial_year=self.fy,
+            op_date='2026-05-01',
+            rcpt_qty=5,
+            closing_qty=5,
+            reserved_qty=0,
+            is_closed=False,
+        )
+
+        self.client.force_login(self.user)
+        resp = self.client.post(reverse('item_delete', args=[item.pk]))
+        self.assertEqual(resp.status_code, 302)
+        self.assertTrue(MstItem.objects.filter(pk=item.pk).exists())
+
 

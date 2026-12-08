@@ -267,21 +267,15 @@ class BatchAllocationForm(forms.Form):
         except MstCustProd.DoesNotExist:
             self.add_error(
                 'order_line_id',
-                'Link this product to the customer on the Customer master and set a batch abbreviation.',
+                'Link this product to the customer on the Customer master and set a 3-character batch abbreviation (letters or symbols).',
             )
             return cd
 
         abbr = (cust_prod.batch_abbr or '').strip().upper()
-        if not abbr:
+        if len(abbr) != 3:
             self.add_error(
                 'order_line_id',
-                'Batch abbreviation on customer product master is required to allocate batches.',
-            )
-            return cd
-        if len(abbr) > 10:
-            self.add_error(
-                'order_line_id',
-                'Batch abbreviation on customer product master must be 10 characters or fewer.',
+                'Batch abbreviation on customer product master must be exactly 3 characters.',
             )
             return cd
 
@@ -470,7 +464,9 @@ class BatchAllocationForm(forms.Form):
                 if new_rem < 0:
                     new_rem = Decimal('0').quantize(_BATCH_L_QUANTIZE)
                 locked_line.is_completed = (new_rem == 0)
-                locked_line.save(update_fields=['is_completed'])
+                TrnSlsOrdDtl1.objects.filter(pk=locked_line.pk).update(
+                    is_completed=locked_line.is_completed
+                )
                 return hed
         except IntegrityError:
             raise forms.ValidationError(

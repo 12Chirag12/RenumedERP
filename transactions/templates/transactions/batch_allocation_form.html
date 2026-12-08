@@ -20,7 +20,7 @@
     <div class="cu-card-body">
       {% include "includes/form_errors_alert.html" with form=form %}
 
-      <form method="post" action="{% url 'transactions:batch_allocation' %}" id="baForm" novalidate>
+      <form method="post" action="{% url 'transactions:batch_allocation' %}" id="baForm" hx-boost="false" novalidate>
         {% csrf_token %}
 
         <div class="ba-form">
@@ -196,6 +196,29 @@
 
         </div>
 
+        {% if edit_instance %}
+        <input type="hidden" name="edit_pk" value="{{ edit_instance.pk }}">
+        <div class="cu-section txn-section" style="margin-bottom: 12px; border-left: 3px solid var(--accent);">
+          <h3 class="txn-section-title">Editing Batch Allocation — {{ edit_instance.order_line.product.prod_name }} (SO {{ edit_instance.order_line.order.cust_ord_id }})</h3>
+          <div class="cu-row-2-eq">
+            <div class="cu-field">
+              <label class="cu-label">MFG date (MMM-YYYY) <span class="req">*</span></label>
+              <input type="month" name="mfg_dt" class="cu-input" required>
+              <small style="color:var(--text-mid);">Current: {{ edit_instance.mfg_dt }}</small>
+            </div>
+            <div class="cu-field">
+              <label class="cu-label">EXP date (MMM-YYYY) <span class="req">*</span></label>
+              <input type="month" name="exp_dt" class="cu-input" required>
+              <small style="color:var(--text-mid);">Current: {{ edit_instance.exp_dt }}</small>
+            </div>
+          </div>
+          <div class="cu-actions" style="margin-top:10px;">
+            <button type="submit" class="btn-save btn-save-main"><i class="bi bi-check2-circle"></i> Update batches</button>
+            <a href="{% url 'transactions:batch_allocation' %}" class="btn-cancel"><i class="bi bi-x-lg"></i> Cancel</a>
+          </div>
+        </div>
+        {% endif %}
+
         {{ form.order_id }}
         {{ form.order_line_id }}
 
@@ -208,6 +231,62 @@
         </div>
         <span class="field-error js-err" id="err-baForm"></span>
       </form>
+    </div>
+  </div>
+
+  <div class="table-card">
+    <div class="table-card-header" style="display:flex;justify-content:space-between;align-items:center;">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <i class="bi bi-list-ul"></i>
+        <h3>Recent batch allocations ({{ recent|length }})</h3>
+      </div>
+      {% if show_all %}
+      <a href="{% url 'transactions:batch_allocation' %}" class="btn-cancel" style="padding:4px 10px;font-size:12px;">Current year</a>
+      {% else %}
+      <a href="{% url 'transactions:batch_allocation' %}?show_all=1" class="btn-cancel" style="padding:4px 10px;font-size:12px;">Show all</a>
+      {% endif %}
+    </div>
+    <div class="table-scroll-body">
+      <table>
+        <thead>
+          <tr>
+            <th>Customer</th>
+            <th>Order no.</th>
+            <th>Product</th>
+            <th>Batches</th>
+            <th>MFG</th>
+            <th>EXP</th>
+            <th>Batch size (L)</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in recent %}
+          <tr>
+            <td>{{ row.customer.cust_name }}</td>
+            <td>{{ row.order_line.order.cust_ord_id }}</td>
+            <td>{{ row.order_line.product.prod_name }}</td>
+            <td>{{ row.batch_abbr }}{{ row.batch_from }} – {{ row.batch_abbr }}{{ row.batch_to }}</td>
+            <td>{{ row.mfg_dt }}</td>
+            <td>{{ row.exp_dt }}</td>
+            <td>{{ row.batch_size_l }}</td>
+            <td class="col-actions">
+              <a href="{% url 'transactions:batch_allocation' %}?edit_pk={{ row.pk }}" class="btn-action btn-edit" title="Edit">
+                <i class="bi bi-pencil"></i>
+              </a>
+              <button type="button" class="btn-action btn-delete" title="Delete"
+                data-delete-url="{% url 'transactions:batch_allocation_delete' row.pk %}"
+                data-delete-name="{{ row.batch_abbr }}{{ row.batch_from }}–{{ row.batch_abbr }}{{ row.batch_to }}"
+                onclick="openDeleteModal(this.dataset.deleteUrl, this.dataset.deleteName)">
+                <i class="bi bi-trash"></i>
+              </button>
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="8" style="text-align:center;color:var(--text-mid);">No batch allocations yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
     </div>
   </div>
 

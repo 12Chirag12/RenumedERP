@@ -72,11 +72,34 @@ function initPage_bom() {
 
   function fetchProductType() {
     var productSel = byId(state.bomType === 'rm' ? 'bomRmProductSelect' : 'bomPmProductSelect');
-    if (!productSel || !productSel.value) return Promise.resolve('');
+    if (!productSel || !productSel.value) return Promise.resolve({});
     return fetch('/masters/ajax/product-type/?prod_id=' + encodeURIComponent(productSel.value))
       .then(function (r) { return r.json(); })
-      .then(function (d) { return (d.product_type || ''); })
+      .then(function (d) {
+        applyRmLayerSlotRules(d);
+        return (d.product_type || '');
+      })
       .catch(function () { return ''; });
+  }
+
+  function applyRmLayerSlotRules(meta) {
+    var wrap = byId('bomRmLayerSlotWrap');
+    var sel = byId('bomRmLayerSlotSelect');
+    if (!wrap || !sel) return;
+    var isDouble = meta && meta.tablet_layer === 'Double';
+    wrap.style.display = isDouble ? '' : 'none';
+    if (!isDouble) {
+      sel.value = 'S';
+      return;
+    }
+    var c1 = (meta.first_color || '').trim() || 'Layer 1';
+    var c2 = (meta.second_color || '').trim() || 'Layer 2';
+    Array.prototype.forEach.call(sel.options, function (opt) {
+      if (opt.value === 'S') opt.hidden = true;
+      if (opt.value === '1') opt.textContent = 'Layer 1 (' + c1 + ')';
+      if (opt.value === '2') opt.textContent = 'Layer 2 (' + c2 + ')';
+    });
+    if (sel.value === 'S') sel.value = '1';
   }
 
   function applyRmProductTypeRules(prodType) {
@@ -426,6 +449,12 @@ function initPage_bom() {
         buildSpecName();
       });
     });
+    if (productSel.value) {
+      fetchProductType().then(function (t) {
+        state.rmProductTypeLabel = t || '';
+        applyRmProductTypeRules(t);
+      });
+    }
   }
 
   var custRm = byId('bomRmCustomerSelect');
