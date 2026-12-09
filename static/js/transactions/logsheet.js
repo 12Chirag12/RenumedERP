@@ -372,16 +372,10 @@
     }
 
     function loadGrid() {
-      if (!gridStart || !gridEnd || !gridBody || !gridErr) return;
-      gridErr.textContent = '';
-      var s = gridStart.value;
-      var e = gridEnd.value;
-      if (!s || !e) {
-        gridErr.textContent = 'Choose start and end dates.';
-        return;
-      }
+      if (!gridBody) return;
+      if (gridErr) gridErr.textContent = '';
       var editBase = (window.location.pathname || '').split('?')[0];
-      var u = urls.listRows + '?start=' + encodeURIComponent(s) + '&end=' + encodeURIComponent(e);
+      var u = urls.listRows;
       fetch(u, { credentials: 'same-origin' })
         .then(function (r) {
           if (!r.ok) return r.json().then(function (j) { throw new Error(j.error || r.statusText); });
@@ -412,6 +406,9 @@
               + '</td>';
             gridBody.appendChild(tr);
           });
+          if (typeof window.initRecordTableFilters === 'function') {
+            window.initRecordTableFilters(gridBody.closest('.ls-grid-section') || document);
+          }
         })
         .catch(function (err) {
           gridBody.innerHTML = '<tr><td colspan="9" class="ls-muted">—</td></tr>';
@@ -442,8 +439,7 @@
     if (customer) customer.addEventListener('change', loadCustomerProducts);
     if (product) product.addEventListener('change', loadProductMetaAndPending);
 
-    var showGrid = document.getElementById('lsShowGrid');
-    if (showGrid) showGrid.addEventListener('click', loadGrid);
+    loadGrid();
 
     // Initial hydration for edit mode
     if (isEdit) {

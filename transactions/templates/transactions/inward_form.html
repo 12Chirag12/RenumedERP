@@ -234,7 +234,7 @@
     <div class="table-card-header" style="display:flex;justify-content:space-between;align-items:center;">
       <div style="display:flex;align-items:center;gap:8px;">
         <i class="bi bi-list-ul"></i>
-        <h3>Recent inwards ({{ recent|length }})</h3>
+        <h3>Recent inwards ({{ page_obj.paginator.count }})</h3>
       </div>
       {% if show_all %}
       <a href="{% url 'transactions:inward' %}" class="btn-cancel" style="padding:4px 10px;font-size:12px;">Current year</a>
@@ -292,6 +292,19 @@
         </tbody>
       </table>
     </div>
+    {% if page_obj.paginator.num_pages > 1 %}
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-top:1px solid var(--border-color, #e2e8f0);font-size:13px;">
+      <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }} ({{ page_obj.paginator.count }} total)</span>
+      <div style="display:flex;gap:6px;">
+        {% if page_obj.has_previous %}
+        <a href="?page={{ page_obj.previous_page_number }}{% if show_all %}&show_all=1{% endif %}" class="btn-cancel" style="padding:4px 10px;font-size:12px;">Previous</a>
+        {% endif %}
+        {% if page_obj.has_next %}
+        <a href="?page={{ page_obj.next_page_number }}{% if show_all %}&show_all=1{% endif %}" class="btn-cancel" style="padding:4px 10px;font-size:12px;">Next</a>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
   </div>
 
 </div>

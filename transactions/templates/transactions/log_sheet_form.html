@@ -155,26 +155,6 @@
         </div>
 
         <div class="ls-data-block">
-          <div class="ls-toolbar">
-            <div class="ls-toolbar-controls">
-              <span class="ls-toolbar-label">Date range:</span>
-              <div class="cu-field ls-toolbar-field">
-                <label class="cu-label sr-only" for="lsGridStart">Start</label>
-                <input type="date" id="lsGridStart" class="cu-input">
-              </div>
-              <div class="cu-field ls-toolbar-field">
-                <label class="cu-label sr-only" for="lsGridEnd">End</label>
-                <input type="date" id="lsGridEnd" class="cu-input">
-              </div>
-              <button type="button" class="btn-save ls-toolbar-btn ls-show-data-btn" id="lsShowGrid">
-                <i class="bi bi-table"></i> Show data
-              </button>
-            </div>
-            <div class="ls-toolbar-err" id="lsGridErrWrap">
-              <span class="field-error" id="lsGridErr" role="alert"></span>
-            </div>
-          </div>
-
           <div class="cu-section txn-section ls-section-block ls-section-no-strip ls-grid-section">
             <h3 class="txn-section-title">Log sheet entries</h3>
             <div class="cu-section-fields ls-grid-fields">
@@ -195,7 +175,7 @@
                       </tr>
                     </thead>
                     <tbody id="lsGridBody">
-                      <tr><td colspan="9" class="ls-muted">Set a date range and choose Show data.</td></tr>
+                      <tr><td colspan="9" class="ls-muted">Loading log sheet entries…</td></tr>
                     </tbody>
                   </table>
                 </div>

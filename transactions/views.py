@@ -238,10 +238,15 @@ def inward_view(request):
         'isEdit': bool(instance),
         'numberSuggest': _inward_number_suggest_payload(),
     }
+    from django.core.paginator import Paginator
+
+    show_all = request.GET.get('show_all') == '1'
+    page_obj = Paginator(_inward_recent_queryset(show_all=show_all), 50).get_page(request.GET.get('page'))
     ctx = {
         'form': form,
-        'recent': _inward_recent_queryset(show_all=request.GET.get('show_all') == '1'),
-        'show_all': request.GET.get('show_all') == '1',
+        'recent': page_obj,
+        'page_obj': page_obj,
+        'show_all': show_all,
         'edit_instance': instance,
         'start_step': start_step,
         'inward_ajax_urls': _inward_ajax_urls(),
@@ -1119,14 +1124,17 @@ def logsheet_product_meta_ajax(request):
 def logsheet_list_ajax(request):
     start_raw = (request.GET.get('start') or '').strip()
     end_raw = (request.GET.get('end') or '').strip()
-    start_d = parse_date(start_raw)
-    end_d = parse_date(end_raw)
-    if not start_d or not end_d:
-        return JsonResponse({'error': 'Start and end dates are required (YYYY-MM-DD).'}, status=400)
-    if end_d < start_d:
-        return JsonResponse({'error': 'End date must be on or after start date.'}, status=400)
-    if (end_d - start_d).days > 366:
-        return JsonResponse({'error': 'Date range must not exceed 366 days.'}, status=400)
+    if start_raw and end_raw:
+        start_d = parse_date(start_raw)
+        end_d = parse_date(end_raw)
+        if not start_d or not end_d:
+            return JsonResponse({'error': 'Start and end dates are required (YYYY-MM-DD).'}, status=400)
+        if end_d < start_d:
+            return JsonResponse({'error': 'End date must be on or after start date.'}, status=400)
+        if (end_d - start_d).days > 366:
+            return JsonResponse({'error': 'Date range must not exceed 366 days.'}, status=400)
+    else:
+        start_d, end_d = _current_march_window()
 
     qs = (
         TrnLogSheet.objects.filter(gran_dt__range=(start_d, end_d))
