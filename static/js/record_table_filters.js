@@ -241,7 +241,7 @@
           return cell.matches('.col-actions') ? '' : cell.textContent;
         }).join(' '));
         var matchesSearch = !query || haystack.indexOf(query) !== -1;
-        var matchesValue = !selectedValue || fieldText === selectedValue || fieldText.indexOf(selectedValue) !== -1;
+        var matchesValue = !selectedValue || fieldText === selectedValue;
         var rowDateKey = useDateRange && (fromKey !== null || toKey !== null) ? parseDateKey(fieldText) : null;
         var matchesFrom = fromKey === null || (rowDateKey !== null && rowDateKey >= fromKey);
         var matchesTo = toKey === null || (rowDateKey !== null && rowDateKey <= toKey);

@@ -827,15 +827,9 @@
 
     function loadGrid() {
       if (!urls.listRows || !gridBody) return;
-      var s = gridStart && gridStart.value;
-      var e = gridEnd && gridEnd.value;
       var editBase = form && form.action ? form.action.split('?')[0] : '';
       showGridErr('');
-      if (!s || !e) {
-        showGridErr('Choose start and end dates.');
-        return;
-      }
-      fetch(urls.listRows + '?start=' + encodeURIComponent(s) + '&end=' + encodeURIComponent(e))
+      fetch(urls.listRows)
         .then(function (r) { return r.json(); })
         .then(function (data) {
           if (data.error) {
@@ -880,6 +874,9 @@
               );
             })
             .join('');
+          if (typeof window.initRecordTableFilters === 'function') {
+            window.initRecordTableFilters(gridBody.closest('.dpr-grid-table-card') || document);
+          }
         })
         .catch(function () {
           showGridErr('Could not load data.');
@@ -887,8 +884,7 @@
         });
     }
 
-    var showBtn = document.getElementById('dprShowGrid');
-    if (showBtn) showBtn.addEventListener('click', loadGrid);
+    loadGrid();
 
     toggleBatchLanes();
     applyMachineWorkingUi();

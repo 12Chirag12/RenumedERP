@@ -694,42 +694,84 @@ var DD = (function () {
         var totalHelpers = 0;
         var html = '';
 
+        // Group DPR rows by section_name
+        var sectionOrder = [];
+        var sectionMap = {};
         data.forEach(function (row) {
-          totalLots += Number(row.lot_no || 0);
-          totalKg += Number(row.qty_kg || 0);
-          totalNos += Number(row.qty_nos || 0);
-          totalHelpers += Number(row.no_of_helper || 0);
-
-          var statusBadge = (row.machine_working === 'working')
-            ? '<span class="dd-badge-status dd-status-run">● Running</span>'
-            : '<span class="dd-badge-status dd-status-stop">■ Stoppage</span>';
-
-          var timeDisp = esc(row.start_time) + ' – ' + esc(row.end_time);
-          if (row.total_time) {
-            timeDisp += ' <small class="text-muted">(' + esc(row.total_time) + ')</small>';
+          var sec = (row.section_name || '').trim() || 'Unassigned';
+          if (!sectionMap[sec]) {
+            sectionMap[sec] = [];
+            sectionOrder.push(sec);
           }
+          sectionMap[sec].push(row);
+        });
+        sectionOrder.sort();
 
-          var operatorLine = esc(row.operator1_name);
-          if (row.operator2_name) {
-            operatorLine += ' / ' + esc(row.operator2_name);
-          }
+        sectionOrder.forEach(function (secName) {
+          var rows = sectionMap[secName];
+          var secLots = 0, secKg = 0, secNos = 0, secHelpers = 0;
+          html += '<tr class="dd-group-header" style="background:#f1f5f9;font-weight:700;color:#0f172a;">' +
+            '<td colspan="15" style="padding:8px 12px;border-top:2px solid #cbd5e1;">' +
+            '<i class="bi bi-diagram-3" style="margin-right:6px;color:#0284c7;"></i>' +
+            esc(secName) + ' <span style="font-weight:500;color:#64748b;font-size:12px;">(' + rows.length + ' runs)</span>' +
+            '</td></tr>';
 
-          html += '<tr>' +
-            '<td data-date="' + esc(row.trn_dpr_dt) + '"><strong>' + fmtDate(row.trn_dpr_dt) + '</strong></td>' +
-            '<td>' + esc(row.section_name) + '</td>' +
-            '<td><strong>' + esc(row.machine_name) + '</strong></td>' +
-            '<td>' + esc(row.shift_id) + '</td>' +
-            '<td>' + esc(row.customer_name) + '</td>' +
-            '<td><strong>' + esc(row.product_name) + '</strong></td>' +
-            '<td><strong>' + esc(row.batch_no) + '</strong></td>' +
-            '<td class="text-right" data-num="' + Number(row.lot_no || 0) + '">' + fmtNum(row.lot_no) + '</td>' +
-            '<td>' + timeDisp + '</td>' +
-            '<td class="text-center">' + statusBadge + '</td>' +
-            '<td class="text-right font-weight-bold" data-num="' + Number(row.qty_kg || 0) + '">' + fmtQty(row.qty_kg) + '</td>' +
-            '<td class="text-right font-weight-bold" data-num="' + Number(row.qty_nos || 0) + '">' + fmtNum(row.qty_nos) + '</td>' +
-            '<td>' + operatorLine + '</td>' +
-            '<td class="text-right" data-num="' + Number(row.no_of_helper || 0) + '">' + fmtNum(row.no_of_helper) + '</td>' +
-            '<td>' + esc(row.remarks || '—') + '</td>' +
+          rows.forEach(function (row) {
+            var rLots = Number(row.lot_no || 0);
+            var rKg = Number(row.qty_kg || 0);
+            var rNos = Number(row.qty_nos || 0);
+            var rHelpers = Number(row.no_of_helper || 0);
+            totalLots += rLots;
+            totalKg += rKg;
+            totalNos += rNos;
+            totalHelpers += rHelpers;
+            secLots += rLots;
+            secKg += rKg;
+            secNos += rNos;
+            secHelpers += rHelpers;
+
+            var statusBadge = (row.machine_working === 'working')
+              ? '<span class="dd-badge-status dd-status-run">● Running</span>'
+              : '<span class="dd-badge-status dd-status-stop">■ Stoppage</span>';
+
+            var timeDisp = esc(row.start_time) + ' – ' + esc(row.end_time);
+            if (row.total_time) {
+              timeDisp += ' <small class="text-muted">(' + esc(row.total_time) + ')</small>';
+            }
+
+            var operatorLine = esc(row.operator1_name);
+            if (row.operator2_name) {
+              operatorLine += ' / ' + esc(row.operator2_name);
+            }
+
+            html += '<tr>' +
+              '<td data-date="' + esc(row.trn_dpr_dt) + '"><strong>' + fmtDate(row.trn_dpr_dt) + '</strong></td>' +
+              '<td>' + esc(row.section_name) + '</td>' +
+              '<td><strong>' + esc(row.machine_name) + '</strong></td>' +
+              '<td>' + esc(row.shift_id) + '</td>' +
+              '<td>' + esc(row.customer_name) + '</td>' +
+              '<td><strong>' + esc(row.product_name) + '</strong></td>' +
+              '<td><strong>' + esc(row.batch_no) + '</strong></td>' +
+              '<td class="text-right" data-num="' + rLots + '">' + fmtNum(row.lot_no) + '</td>' +
+              '<td>' + timeDisp + '</td>' +
+              '<td class="text-center">' + statusBadge + '</td>' +
+              '<td class="text-right font-weight-bold" data-num="' + rKg + '">' + fmtQty(row.qty_kg) + '</td>' +
+              '<td class="text-right font-weight-bold" data-num="' + rNos + '">' + fmtNum(row.qty_nos) + '</td>' +
+              '<td>' + operatorLine + '</td>' +
+              '<td class="text-right" data-num="' + rHelpers + '">' + fmtNum(row.no_of_helper) + '</td>' +
+              '<td>' + esc(row.remarks || '—') + '</td>' +
+              '</tr>';
+          });
+
+          html += '<tr class="dd-group-subtotal" style="background:#f8fafc;font-weight:600;color:#334155;border-bottom:2px solid #cbd5e1;">' +
+            '<td colspan="7" class="text-right" style="padding:6px 10px;">' + esc(secName) + ' Total:</td>' +
+            '<td class="text-right">' + fmtNum(secLots) + '</td>' +
+            '<td colspan="2"></td>' +
+            '<td class="text-right">' + fmtQty(secKg) + '</td>' +
+            '<td class="text-right">' + fmtNum(secNos) + '</td>' +
+            '<td></td>' +
+            '<td class="text-right">' + fmtNum(secHelpers) + '</td>' +
+            '<td></td>' +
             '</tr>';
         });
 

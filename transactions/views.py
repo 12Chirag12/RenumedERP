@@ -69,7 +69,7 @@ from .forms import (
 )
 from .forms._constants import _SO_QTY_QUANTIZE
 from .forms.sales_invoice import refresh_order_line_sale_completed
-from .forms.shared_utils import dpr_is_multi_batch_section
+from .forms.shared_utils import _granulation_section_key, dpr_is_multi_batch_section
 from .models import (
     DPR_MACHINE_WORKING,
     LOGSHEET_LAYER_SLOT_FIRST,
@@ -473,10 +473,15 @@ def sales_order_view(request):
         'startStep': start_step,
         'isEdit': bool(instance),
     }
+    from django.core.paginator import Paginator
+
+    show_all = request.GET.get('show_all') == '1'
+    page_obj = Paginator(_sales_order_recent_queryset(show_all=show_all), 50).get_page(request.GET.get('page'))
     ctx = {
         'form': form,
-        'recent': _sales_order_recent_queryset(show_all=request.GET.get('show_all') == '1'),
-        'show_all': request.GET.get('show_all') == '1',
+        'recent': page_obj,
+        'page_obj': page_obj,
+        'show_all': show_all,
         'edit_instance': instance,
         'start_step': start_step,
         'sales_order_ajax_urls': _sales_order_ajax_urls(),
@@ -644,7 +649,9 @@ def batch_allocation_view(request):
             order_line__order__ord_rec_dt__gte=start_dt,
             order_line__order__ord_rec_dt__lte=end_dt,
         )
-    recent = list(recent_qs.order_by('-batch_id'))
+    from django.core.paginator import Paginator
+
+    page_obj = Paginator(recent_qs.order_by('-batch_id'), 50).get_page(request.GET.get('page'))
 
     return render(
         request,
@@ -652,7 +659,8 @@ def batch_allocation_view(request):
         {
             'form': form,
             'edit_instance': edit_instance,
-            'recent': recent,
+            'recent': page_obj,
+            'page_obj': page_obj,
             'show_all': show_all,
             'batch_alloc_ajax_urls': _batch_alloc_ajax_urls(),
         },
@@ -1675,21 +1683,15 @@ def dpr_view(request):
         if instance:
             form = DprForm(instance=instance)
         else:
-            if request.GET.get('clear') == '1':
-                request.session.pop(DPR_SESSION_SECTION, None)
-                request.session.pop(DPR_SESSION_SHIFT, None)
-                return redirect('transactions:dpr')
             initial = {'trn_dpr_dt': timezone.localdate()}
             sid = request.session.get(DPR_SESSION_SECTION)
             sh = request.session.get(DPR_SESSION_SHIFT)
             if sid:
                 try:
-                    sec_obj = MstSection.objects.filter(pk=int(sid)).first()
-                    if sec_obj and _granulation_section_key(sec_obj.section_name):
-                        initial['section'] = sec_obj.pk
+                    initial['section'] = int(sid)
                 except (TypeError, ValueError):
                     pass
-            if sh in ('Day', 'Night', 'Day+Night', 'General'):
+            if sh in ('Day', 'Night', 'General'):
                 initial['shift'] = sh
             form = DprForm(initial=initial)
 
@@ -1917,14 +1919,15 @@ def dpr_section_status_ajax(request):
 def dpr_list_ajax(request):
     start_raw = (request.GET.get('start') or '').strip()
     end_raw = (request.GET.get('end') or '').strip()
-    start_d = parse_date(start_raw)
-    end_d = parse_date(end_raw)
-    if not start_d or not end_d:
-        return JsonResponse({'error': 'Start and end dates are required (YYYY-MM-DD).'}, status=400)
-    if end_d < start_d:
-        return JsonResponse({'error': 'End date must be on or after start date.'}, status=400)
-    if (end_d - start_d).days > 30:
-        return JsonResponse({'error': 'Date range must not exceed 30 days.'}, status=400)
+    if start_raw and end_raw:
+        start_d = parse_date(start_raw)
+        end_d = parse_date(end_raw)
+        if not start_d or not end_d:
+            return JsonResponse({'error': 'Start and end dates are required (YYYY-MM-DD).'}, status=400)
+        if end_d < start_d:
+            return JsonResponse({'error': 'End date must be on or after start date.'}, status=400)
+    else:
+        start_d, end_d = _current_march_window()
 
     qs = (
         TrnDpr.objects.filter(trn_dpr_dt__range=(start_d, end_d))
