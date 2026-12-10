@@ -202,10 +202,19 @@
   font-family: "Plus Jakarta Sans", sans-serif;
 }
 
-.cu-page[data-page-init] .field-error {
-  font-size: 10px;
-  color: var(--color-error);
-  display: block;
+.cu-page[data-page-init] .field-error:not(:empty) {
+  font-size: 11px;
+  color: #b91c1c;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  border: 1px solid #fca5a5;
+  background: #fef2f2;
+  font-weight: 600;
+  line-height: 1.3;
 }
 
 .cu-page[data-page-init] .btn-cancel,
@@ -364,11 +373,17 @@
   box-shadow: 0 0 0 3px rgba(232, 64, 64, 0.15);
 }
 
-/* Server-rendered field errors (span.field-error not the live JS placeholder) */
-.cu-page[data-page-init] .cu-field:has(.field-error:not(.js-err)) .cu-input,
-.cu-page[data-page-init] .cu-field:has(.field-error:not(.js-err)) .cu-select,
-.cu-page[data-page-init] .cu-field:has(.field-error:not(.js-err)) .cu-textarea {
-  border-color: #e84040;
+/* Server-rendered & live field errors */
+.cu-page[data-page-init] .cu-field:has(.field-error:not(:empty)) .cu-input,
+.cu-page[data-page-init] .cu-field:has(.field-error:not(:empty)) .cu-select,
+.cu-page[data-page-init] .cu-field:has(.field-error:not(:empty)) .cu-textarea {
+  border-color: #dc2626 !important;
+  background-color: #fef2f2 !important;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.18) !important;
+}
+
+.cu-page[data-page-init] .cu-field:has(.field-error:not(:empty)) .cu-label {
+  color: #b91c1c;
 }
 
 /* ═══════════════════════════════════════════════════════════════════
@@ -415,7 +430,9 @@
 
 .cu-page[data-page-init] .grid-select.cell-error,
 .cu-page[data-page-init] .grid-input.cell-error {
-  border-color: var(--color-error);
+  border-color: #dc2626 !important;
+  background-color: #fef2f2 !important;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.16);
 }
 
 .cu-page[data-page-init] .grid-input.batch-abbr {

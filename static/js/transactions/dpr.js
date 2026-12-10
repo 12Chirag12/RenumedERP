@@ -266,8 +266,67 @@
       });
     }
 
-    function applyMachineWorkingUi() {
+    var notWorkingAlert = document.getElementById('dprNotWorkingAlert');
+    var machineWorkingWrap = document.getElementById('dprMachineWorkingWrap');
+
+    function syncSelect2Value(el, val) {
+      if (!el) return;
+      el.value = val;
+      try {
+        if (window.jQuery && jQuery(el).data('select2')) {
+          jQuery(el).val(val).trigger('change.select2');
+        }
+      } catch (e) { /* ignore */ }
+    }
+
+    function clearProductionFieldsForNotWorking() {
+      syncSelect2Value(customer, '');
+      if (product) {
+        product.innerHTML = '<option value="">— Select product —</option>';
+        syncSelect2Value(product, '');
+      }
+      if (batchSelect) {
+        batchSelect.innerHTML = '<option value="">— Select batch —</option>';
+        syncSelect2Value(batchSelect, '');
+      }
+      if (specSelect) {
+        specSelect.innerHTML = '<option value="">— Select specification —</option>';
+        syncSelect2Value(specSelect, '');
+      }
+      if (specId) specId.value = '';
+      clearBatchDisplays();
+
+      ['dprBatchRem', 'dprLotNo', 'dprQtyKg', 'dprQtyNos', 'dprSectionQty', 'dprBatchSizeLakh', 'dprHelpers'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+
+      if (operators) {
+        [].forEach.call(operators.querySelectorAll('input[name="operators"]'), function (input) {
+          input.checked = false;
+        });
+        updateOperatorCount();
+      }
+      closeOperatorMenu();
+    }
+
+    function highlightNotWorkingError() {
+      if (notWorkingAlert) {
+        notWorkingAlert.style.display = 'flex';
+        notWorkingAlert.classList.remove('is-highlighted');
+        void notWorkingAlert.offsetWidth;
+        notWorkingAlert.classList.add('is-highlighted');
+      }
+      if (machineWorkingWrap) {
+        machineWorkingWrap.classList.add('is-not-working');
+      }
+    }
+
+    function applyMachineWorkingUi(clearWhenNotWorking) {
       var w = machineWorking && machineWorking.value === 'working';
+      if (!w && clearWhenNotWorking) {
+        clearProductionFieldsForNotWorking();
+      }
       setFieldsDisabled(workingFieldIds, !w);
       if (batchSelect) batchSelect.disabled = !w;
       if (batchAddSelect) batchAddSelect.disabled = !w;
@@ -275,6 +334,14 @@
       var bsl = document.getElementById('dprBatchSizeLakh');
       if (bsl) bsl.disabled = !w;
       if (specSelect) specSelect.disabled = !w;
+
+      if (notWorkingAlert) {
+        notWorkingAlert.style.display = w ? 'none' : 'flex';
+        if (w) notWorkingAlert.classList.remove('is-highlighted');
+      }
+      if (machineWorkingWrap) {
+        machineWorkingWrap.classList.toggle('is-not-working', !w);
+      }
     }
 
     function rebuildMachineOptions(rows, keepValue) {
@@ -374,7 +441,9 @@
         rebuildOperatorOptions([], [], true);
         return Promise.resolve();
       }
-      return fetch(urls.operators + '?section_id=' + encodeURIComponent(section.value))
+      return fetch(urls.operators + '?section_id=' + encodeURIComponent(section.value), {
+        credentials: 'same-origin',
+      })
         .then(function (r) { return r.json(); })
         .then(function (data) {
           if (data.error) {
@@ -644,9 +713,26 @@
 
     if (machineWorking) {
       machineWorking.addEventListener('change', function () {
-        applyMachineWorkingUi();
+        var notWorking = machineWorking.value !== 'working';
+        applyMachineWorkingUi(notWorking);
+        if (notWorking) {
+          highlightNotWorkingError();
+        }
       });
     }
+
+    // If user tries to click or enter data into disabled production fields while Not Working, highlight error
+    workingFieldIds.forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      var fieldWrap = el.closest('.cu-field') || el.parentElement;
+      if (!fieldWrap) return;
+      fieldWrap.addEventListener('mousedown', function () {
+        if (machineWorking && machineWorking.value !== 'working') {
+          highlightNotWorkingError();
+        }
+      });
+    });
 
     if (operators) {
       operators.addEventListener('change', function () {
@@ -819,6 +905,8 @@
         }
         return loadOperators(selectedOperators);
       });
+    } else {
+      rebuildOperatorOptions([], [], true);
     }
     if (customer && customer.value) {
       loadCustomerProducts().then(function () {
@@ -917,6 +1005,28 @@
         .catch(function () { /* ignore */ });
     } else if (editPayload.trn_dpr_id && editPayload.machine_working === 'not_working') {
       applyMachineWorkingUi();
+    }
+
+    var clearBtn = document.getElementById('dprClear');
+    if (clearBtn) {
+      clearBtn.addEventListener('click', function () {
+        if (typeof window.clearControlErrors === 'function') window.clearControlErrors(form);
+        syncSelect2Value(section, '');
+        if (machine) {
+          machine.innerHTML = '<option value="">— Select machine —</option>';
+          syncSelect2Value(machine, '');
+        }
+        if (machineWorking) machineWorking.value = 'working';
+        var shiftEl = document.getElementById('dprShift');
+        if (shiftEl) shiftEl.value = '';
+        clearProductionFieldsForNotWorking();
+        if (startTime) startTime.value = '';
+        if (endTime) endTime.value = '';
+        if (totalTime) totalTime.value = '';
+        var remarksEl = document.getElementById('dprRemarks');
+        if (remarksEl) remarksEl.value = '';
+        applyMachineWorkingUi(false);
+      });
     }
   };
 })();

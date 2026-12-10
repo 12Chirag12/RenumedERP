@@ -75,6 +75,10 @@
       matcher: matchContains,
     });
 
+    if ($el.hasClass('input-error') || $el.closest('.cu-field, .form-group, .form-field').hasClass('has-field-error')) {
+      $el.next('.select2-container').addClass('select2-container--error');
+    }
+
     // Bridge Select2's jQuery events to native DOM change events.
     // Many pages bind using addEventListener('change', ...); Select2 emits jQuery
     // change/select events that do not reach native listeners consistently.

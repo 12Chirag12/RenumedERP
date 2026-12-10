@@ -1117,11 +1117,13 @@ def _logsheet_ym_key(year, month):
     return year * 100 + month
 
 
-# Daily Production Report (DPR) — shifts include General per business spec.
+# Daily Production Report (DPR) — shifts include Day+Night and General per business spec.
 DPR_SHIFT_GENERAL = 'General'
+DPR_SHIFT_DAY_NIGHT = 'Day+Night'
 DPR_SHIFT_CHOICES = [
     (LOGSHEET_SHIFT_DAY, LOGSHEET_SHIFT_DAY),
     (LOGSHEET_SHIFT_NIGHT, LOGSHEET_SHIFT_NIGHT),
+    (DPR_SHIFT_DAY_NIGHT, DPR_SHIFT_DAY_NIGHT),
     (DPR_SHIFT_GENERAL, DPR_SHIFT_GENERAL),
 ]
 
@@ -1332,7 +1334,7 @@ class TrnDpr(models.Model):
         ordering = ['-trn_dpr_dt', '-trn_dpr_id']
         constraints = [
             models.CheckConstraint(
-                condition=models.Q(shift_id__in=[LOGSHEET_SHIFT_DAY, LOGSHEET_SHIFT_NIGHT, DPR_SHIFT_GENERAL]),
+                condition=models.Q(shift_id__in=[LOGSHEET_SHIFT_DAY, LOGSHEET_SHIFT_NIGHT, DPR_SHIFT_DAY_NIGHT, DPR_SHIFT_GENERAL]),
                 name='trn_dpr_shift_enum',
             ),
             models.CheckConstraint(

@@ -67,3 +67,32 @@ body select:disabled,
 .select2-container--default.select2-container--disabled .select2-selection--multiple .select2-selection__choice {
   color: var(--form-placeholder-color);
 }
+
+/* Uniform red error highlighting across all forms (loaded last in CSS cascade). */
+body input.input-error,
+body select.input-error,
+body textarea.input-error,
+body input.inw-field-error-highlight,
+body select.inw-field-error-highlight,
+body textarea.inw-field-error-highlight,
+.cu-page[data-page-init] :is(.cu-input, .cu-select, .cu-textarea, .grid-input, .grid-select, .inw-cell input, .inw-cell select, .inw-batch-row input, .inw-batch-row select).input-error,
+.cu-page[data-page-init] :is(.cu-input, .cu-select, .cu-textarea, .grid-input, .grid-select, .inw-cell input, .inw-cell select, .inw-batch-row input, .inw-batch-row select).inw-field-error-highlight,
+.cu-page[data-page-init] :is(.cu-input, .cu-select, .cu-textarea, .grid-input, .grid-select).cell-error,
+.cu-page[data-page-init] .cu-field.has-field-error :is(.cu-input, .cu-select, .cu-textarea, .dpr-operator-toggle),
+.cu-page[data-page-init] .cu-field:has(.field-error:not(:empty)) :is(.cu-input, .cu-select, .cu-textarea, .dpr-operator-toggle),
+select.input-error + .select2-container--default .select2-selection--single,
+select.inw-field-error-highlight + .select2-container--default .select2-selection--single,
+.select2-container--default.select2-container--error .select2-selection--single,
+.cu-field.has-field-error .select2-container--default .select2-selection--single,
+.cu-field:has(.field-error:not(:empty)) .select2-container--default .select2-selection--single {
+  border-color: #dc2626 !important;
+  background-color: #fef2f2 !important;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.18) !important;
+}
+
+.cu-field.has-field-error .cu-label,
+.cu-field:has(.field-error:not(:empty)) .cu-label,
+.cu-page[data-page-init] .cu-field.has-field-error .cu-label,
+.cu-page[data-page-init] .cu-field:has(.field-error:not(:empty)) .cu-label {
+  color: #b91c1c !important;
+}

@@ -161,6 +161,15 @@ window.clearMasterFormValidationUI = function (formEl) {
   root.querySelectorAll('.input-error').forEach(function (el) {
     el.classList.remove('input-error');
   });
+  root.querySelectorAll('.has-field-error').forEach(function (el) {
+    el.classList.remove('has-field-error');
+  });
+  root.querySelectorAll('.select2-container--error').forEach(function (el) {
+    el.classList.remove('select2-container--error');
+  });
+  root.querySelectorAll('.is-error-highlighted').forEach(function (el) {
+    el.classList.remove('is-error-highlighted');
+  });
   root.querySelectorAll('[aria-invalid="true"]').forEach(function (el) {
     el.removeAttribute('aria-invalid');
   });
@@ -179,6 +188,8 @@ window.clearMasterFormValidationUI = function (formEl) {
 
 function initAlerts() {
   document.querySelectorAll('.alert').forEach(alert => {
+    // Keep persistent & error alerts visible so users never miss validation errors
+    if (alert.classList.contains('alert-persistent') || alert.classList.contains('alert-error')) return;
     // Avoid double-registering on the same element
     if (alert.dataset.timerSet) return;
     alert.dataset.timerSet = 'true';
@@ -192,30 +203,148 @@ function initAlerts() {
   });
 }
 
-// Normalize server-rendered Django errors across the hand-written form templates.
-function initFormValidation() {
-  document.querySelectorAll('.field-error:not(.js-err)').forEach(function (errorEl) {
-    var field = errorEl.closest('.cu-field, .form-group, .form-field');
-    if (!field) return;
+function syncFieldErrorHighlights(root, scrollToFirst) {
+  var scope = root || document;
+  var firstTarget = null;
 
-    var control = field.querySelector('input[name], select[name], textarea[name]');
-    if (!control) return;
+  // Clear stale container flags before re-syncing
+  scope.querySelectorAll('.cu-field.has-field-error, .form-group.has-field-error, .form-field.has-field-error').forEach(function (f) {
+    var err = f.querySelector('.field-error:not(:empty), .input-error');
+    if (!err) {
+      f.classList.remove('has-field-error');
+      f.querySelectorAll('.select2-container--error').forEach(function (s2) {
+        s2.classList.remove('select2-container--error');
+      });
+    }
+  });
 
-    control.classList.add('input-error');
-    control.setAttribute('aria-invalid', 'true');
-    if (errorEl.parentElement === field) {
-      // Some templates put the control directly inside .cu-field while
-      // others wrap it.  insertBefore requires a *child* of `field` as its
-      // reference node; using `field` itself caused a NotFoundError and
-      // stopped all page-specific JavaScript after a validation response.
-      var referenceNode = control.parentElement === field ? control : control.parentElement;
-      if (referenceNode && referenceNode.parentElement === field &&
-          errorEl !== referenceNode && errorEl.nextElementSibling !== referenceNode) {
-        field.insertBefore(errorEl, referenceNode);
+  scope.querySelectorAll('.input-error').forEach(function (control) {
+    var field = control.closest('.cu-field, .form-group, .form-field, .inw-cell, .inw-br-field');
+    if (field) field.classList.add('has-field-error');
+    var next = control.nextElementSibling;
+    if (next && next.classList && next.classList.contains('select2-container')) {
+      next.classList.add('select2-container--error');
+    }
+    if (!firstTarget) firstTarget = field || control;
+  });
+
+  scope.querySelectorAll('.field-error').forEach(function (errorEl) {
+    var msg = (errorEl.textContent || '').trim();
+    if (!msg) return;
+
+    var field = errorEl.closest('.cu-field, .form-group, .form-field, .inw-cell, .inw-br-field');
+    if (field) {
+      field.classList.add('has-field-error');
+      var control = field.querySelector('input:not([type="hidden"]), select, textarea, .dpr-operator-toggle');
+      if (!control) control = field.querySelector('input[name], select[name], textarea[name]');
+      if (control) {
+        control.classList.add('input-error');
+        control.setAttribute('aria-invalid', 'true');
+        var next = control.nextElementSibling;
+        if (next && next.classList && next.classList.contains('select2-container')) {
+          next.classList.add('select2-container--error');
+        }
+      }
+      if (!firstTarget) firstTarget = field;
+    } else if (!firstTarget) {
+      firstTarget = errorEl;
+    }
+
+    errorEl.classList.remove('is-error-highlighted');
+    void errorEl.offsetWidth;
+    errorEl.classList.add('is-error-highlighted');
+
+    // Place server-rendered field errors directly above control when appropriate
+    if (!errorEl.classList.contains('js-err') && field && errorEl.parentElement === field) {
+      var ctrl = field.querySelector('input[name], select[name], textarea[name]');
+      if (ctrl) {
+        var referenceNode = ctrl.parentElement === field ? ctrl : ctrl.parentElement;
+        if (referenceNode && referenceNode.parentElement === field &&
+            errorEl !== referenceNode && errorEl.nextElementSibling !== referenceNode) {
+          field.insertBefore(errorEl, referenceNode);
+        }
       }
     }
   });
+
+  if (scrollToFirst && firstTarget && typeof firstTarget.scrollIntoView === 'function') {
+    var rect = firstTarget.getBoundingClientRect();
+    if (rect.top < 60 || rect.bottom > window.innerHeight - 40) {
+      firstTarget.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }
+}
+
+var _errorObserverAttached = false;
+function attachLiveErrorObserver() {
+  if (_errorObserverAttached || typeof MutationObserver === 'undefined') return;
+  var target = document.getElementById('mainContent') || document.body;
+  if (!target) return;
+  _errorObserverAttached = true;
+
+  var timer = null;
+  var observer = new MutationObserver(function (mutations) {
+    var relevant = mutations.some(function (m) {
+      var el = m.target && (m.target.nodeType === 1 ? m.target : m.target.parentElement);
+      return el && el.closest && el.closest('.field-error, .js-err');
+    });
+    if (!relevant) return;
+    clearTimeout(timer);
+    timer = setTimeout(function () {
+      syncFieldErrorHighlights(document, false);
+    }, 20);
+  });
+  observer.observe(target, { childList: true, subtree: true, characterData: true });
+}
+
+// Normalize server-rendered & live validation errors across all form templates.
+window.markControlError = function (el, msg) {
+  if (!el) return;
+  el.classList.add('input-error', 'inw-field-error-highlight');
+  el.setAttribute('aria-invalid', 'true');
+  var next = el.nextElementSibling;
+  if (next && next.classList && next.classList.contains('select2-container')) {
+    next.classList.add('select2-container--error');
+  }
+  var field = el.closest('.cu-field, .form-group, .form-field, .inw-cell, .inw-br-field');
+  if (field) {
+    field.classList.add('has-field-error');
+    if (msg) {
+      var errSpan = field.querySelector('.field-error.js-live-err');
+      if (!errSpan) {
+        errSpan = document.createElement('span');
+        errSpan.className = 'field-error js-live-err';
+        field.appendChild(errSpan);
+      }
+      errSpan.textContent = msg;
+      errSpan.classList.remove('is-error-highlighted');
+      void errSpan.offsetWidth;
+      errSpan.classList.add('is-error-highlighted');
+    }
+  }
+};
+
+window.clearControlErrors = function (root) {
+  var scope = root || document;
+  scope.querySelectorAll('.input-error, .inw-field-error-highlight, .has-error, .pulse-attention, .is-error-highlighted').forEach(function (el) {
+    el.classList.remove('input-error', 'inw-field-error-highlight', 'has-error', 'pulse-attention', 'is-error-highlighted');
+    if (el.hasAttribute('aria-invalid')) el.removeAttribute('aria-invalid');
+  });
+  scope.querySelectorAll('.has-field-error').forEach(function (el) {
+    el.classList.remove('has-field-error');
+  });
+  scope.querySelectorAll('.select2-container--error').forEach(function (el) {
+    el.classList.remove('select2-container--error');
+  });
+  scope.querySelectorAll('.field-error.js-live-err').forEach(function (el) {
+    el.remove();
+  });
+};
+
+function initFormValidation() {
   initLineFieldErrors();
+  syncFieldErrorHighlights(document, true);
+  attachLiveErrorObserver();
 }
 
 function initLineFieldErrors() {
@@ -310,11 +439,11 @@ function restoreInvalidFormValues() {
 
 window.initPageContent = function() {
   initAlerts();
-  initFormValidation();
   updateActiveNav();
   if (typeof initSearchableDropdowns === 'function') {
     initSearchableDropdowns(document);
   }
+  initFormValidation();
 };
 
 // Initialise the transaction/master controller for the page that was just

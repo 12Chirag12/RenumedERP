@@ -1675,15 +1675,21 @@ def dpr_view(request):
         if instance:
             form = DprForm(instance=instance)
         else:
+            if request.GET.get('clear') == '1':
+                request.session.pop(DPR_SESSION_SECTION, None)
+                request.session.pop(DPR_SESSION_SHIFT, None)
+                return redirect('transactions:dpr')
             initial = {'trn_dpr_dt': timezone.localdate()}
             sid = request.session.get(DPR_SESSION_SECTION)
             sh = request.session.get(DPR_SESSION_SHIFT)
             if sid:
                 try:
-                    initial['section'] = int(sid)
+                    sec_obj = MstSection.objects.filter(pk=int(sid)).first()
+                    if sec_obj and _granulation_section_key(sec_obj.section_name):
+                        initial['section'] = sec_obj.pk
                 except (TypeError, ValueError):
                     pass
-            if sh in ('Day', 'Night', 'General'):
+            if sh in ('Day', 'Night', 'Day+Night', 'General'):
                 initial['shift'] = sh
             form = DprForm(initial=initial)
 

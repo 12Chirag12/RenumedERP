@@ -39,7 +39,7 @@ from ..models import (
     TrnLogSheet,
     TrnSlsOrdDtl1,
 )
-from .shared_utils import dpr_is_multi_batch_section, validate_transaction_in_open_fy
+from .shared_utils import _granulation_section_key, dpr_is_multi_batch_section, validate_transaction_in_open_fy
 
 from inventory.transaction_posting import post_dpr_production_to_inventory, reverse_dpr_production_from_inventory
 
@@ -136,7 +136,7 @@ class DprForm(forms.Form):
     )
     shift = forms.ChoiceField(
         label='Shift',
-        choices=DPR_SHIFT_CHOICES,
+        choices=[('', '— Select shift —')] + list(DPR_SHIFT_CHOICES),
         error_messages={'required': 'Shift is required.'},
         widget=forms.Select(attrs={'class': 'cu-select', 'id': 'dprShift'}),
     )
@@ -240,6 +240,7 @@ class DprForm(forms.Form):
         widget=forms.SelectMultiple(attrs={'class': 'cu-select searchable-dropdown', 'id': 'dprOperators'}),
     )
     no_of_helper = forms.IntegerField(
+        required=False,
         min_value=0,
         max_value=999,
         label='No. of helpers',
@@ -302,7 +303,15 @@ class DprForm(forms.Form):
             merged_initial['log_sheet_ids'] = '[]'
         kwargs['initial'] = merged_initial
         super().__init__(*args, **kwargs)
-        self.fields['section'].queryset = MstSection.objects.all().order_by('section_name')
+        gran_ids = [
+            s.section_id
+            for s in MstSection.objects.all().only('section_id', 'section_name').order_by('section_name')
+            if _granulation_section_key(s.section_name)
+        ]
+        if instance and instance.section_id and instance.section_id not in gran_ids:
+            gran_ids.append(instance.section_id)
+        self.fields['section'].queryset = MstSection.objects.filter(section_id__in=gran_ids).order_by('section_name')
+        self.fields['section'].label_from_instance = lambda obj: obj.section_name
         self.fields['machine'].queryset = MstMachine.objects.select_related('section').order_by('machine_name')
         self.fields['customer'].queryset = MstCust.objects.all().order_by('cust_name')
         self.fields['product'].queryset = MstProd.objects.all().order_by('prod_name')
@@ -340,6 +349,13 @@ class DprForm(forms.Form):
                 raise forms.ValidationError('DPR date cannot be in the future.')
         return d
 
+    def clean_section(self):
+        sec = self.cleaned_data.get('section')
+        if sec and not _granulation_section_key(sec.section_name):
+            if not (self._instance and self._instance.section_id == sec.pk):
+                raise forms.ValidationError('Section must be Granulation-I or Granulation-II.')
+        return sec
+
     def clean_machine(self):
         machine = self.cleaned_data.get('machine')
         section = self.cleaned_data.get('section')
@@ -356,6 +372,24 @@ class DprForm(forms.Form):
             return cd
 
         if not working:
+            has_prod_data = any([
+                cd.get('customer'),
+                cd.get('product'),
+                cd.get('batch_dtl_id') is not None,
+                cd.get('log_sheet_id') is not None,
+                cd.get('specification_id') is not None,
+                (cd.get('lot_no') or 0) > 0,
+                (cd.get('qty_kg') or 0) > 0,
+                (cd.get('qty_nos') or 0) > 0,
+                cd.get('section_qty') is not None and cd.get('section_qty') > 0,
+                cd.get('batch_size_lakh') is not None and cd.get('batch_size_lakh') > 0,
+                bool((cd.get('batch_rem') or '').strip()),
+                bool(cd.get('operators')),
+                (cd.get('no_of_helper') or 0) > 0,
+            ])
+            if has_prod_data:
+                self.add_error('machine_working', 'Machine Status :- Not Working')
+                return cd
             if not cd.get('start_time') or not cd.get('end_time'):
                 self.add_error('start_time', 'Start and end times are required when the machine is not working.')
             else:
@@ -365,6 +399,9 @@ class DprForm(forms.Form):
                 else:
                     self._validate_times_overlap(cd)
             return cd
+
+        if cd.get('no_of_helper') is None:
+            self.add_error('no_of_helper', 'No. of helpers is required.')
 
         cust = cd.get('customer')
         prod = cd.get('product')
