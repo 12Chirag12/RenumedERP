@@ -1,0 +1,119 @@
+{% extends base_template %}
+{% load static %}
+{% block title %}Test Master — PharmaERP{% endblock %}
+
+{% block content %}
+<div class="cu-page" data-page-init="test_master">
+
+  <div class="cu-panel">
+    <div class="cu-card-header">
+      <div class="icon-wrap">
+        <i class="bi {% if edit_instance %}bi-pencil-fill{% else %}bi-clipboard2-check{% endif %}"></i>
+      </div>
+      <div>
+        <h2>{% if edit_instance %}Edit Test{% else %}New Test{% endif %}</h2>
+        <p>{% if edit_instance %}Update test name and applicable categories{% else %}Enter test name and select RM, PM, or FG categories{% endif %}</p>
+      </div>
+    </div>
+
+    <div class="cu-card-body">
+      {% include "includes/form_errors_alert.html" with form=form %}
+
+      <form method="POST" id="testForm" action="{% url 'test' %}{% if edit_instance %}?edit_pk={{ edit_instance.pk }}{% endif %}">
+        {% csrf_token %}
+
+        <div class="cu-section">
+          <div class="cu-section-fields">
+            <div class="cu-field">
+              <label class="cu-label">Test Name <span class="req">*</span></label>
+              <input type="text" name="test_name" id="testNameInput" class="cu-input"
+                placeholder="Enter test name"
+                value="{{ form.test_name.value|default:'' }}"
+                autocomplete="off" />
+              {% if form.test_name.errors %}
+                <span class="field-error">{{ form.test_name.errors.0 }}</span>
+              {% endif %}
+            </div>
+
+            <div class="cu-field" style="margin-top: 10px;">
+              <label class="cu-label">Applicable For <span class="req">*</span></label>
+              <div style="display:flex;gap:24px;flex-wrap:wrap;padding:6px 0;">
+                <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;">
+                  <input type="checkbox" name="is_rm" id="id_is_rm" {% if form.is_rm.value %}checked{% endif %}>
+                  <span>RM (Raw Material)</span>
+                </label>
+                <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;">
+                  <input type="checkbox" name="is_pm" id="id_is_pm" {% if form.is_pm.value %}checked{% endif %}>
+                  <span>PM (Packing Material)</span>
+                </label>
+                <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;">
+                  <input type="checkbox" name="is_fg" id="id_is_fg" {% if form.is_fg.value %}checked{% endif %}>
+                  <span>FG (Finished Goods)</span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cu-actions">
+          {% if edit_instance %}
+            <a href="{% url 'test' %}" class="btn-cancel"><i class="bi bi-x"></i> Cancel</a>
+            <button type="submit" class="btn-save"><i class="bi bi-check2-circle"></i> Update Test</button>
+          {% else %}
+            <button type="submit" class="btn-save"><i class="bi bi-check2-circle"></i> Save Test</button>
+            <a href="{% url 'test' %}" class="btn-cancel"><i class="bi bi-x"></i> Clear</a>
+          {% endif %}
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="table-card">
+    <div class="table-card-header">
+      <i class="bi bi-list-ul"></i>
+      <h3>All Tests ({{ tests.count }})</h3>
+    </div>
+    <div class="table-scroll-body">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Test Name</th>
+            <th>RM</th>
+            <th>PM</th>
+            <th>FG</th>
+            <th class="col-actions">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for t in tests %}
+          <tr {% if edit_instance and edit_instance.pk == t.pk %}class="row-editing"{% endif %}>
+            <td class="col-idx">{{ forloop.counter }}</td>
+            <td><strong>{{ t.test_name }}</strong></td>
+            <td>{% if t.is_rm %}<span class="type-badge">Yes</span>{% else %}—{% endif %}</td>
+            <td>{% if t.is_pm %}<span class="type-badge">Yes</span>{% else %}—{% endif %}</td>
+            <td>{% if t.is_fg %}<span class="type-badge">Yes</span>{% else %}—{% endif %}</td>
+            <td class="col-actions">
+              <a href="{% url 'test' %}?edit_pk={{ t.pk }}" class="btn-action btn-edit" title="Edit">
+                <i class="bi bi-pencil"></i>
+              </a>
+              <button type="button" class="btn-action btn-delete" title="Delete"
+                data-delete-url="{% url 'test_delete' t.pk %}"
+                data-delete-name="{{ t.test_name|escapejs }}"
+                onclick="openDeleteModal(this.dataset.deleteUrl, this.dataset.deleteName)">
+                <i class="bi bi-trash"></i>
+              </button>
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="6" class="empty-row">No tests added yet.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+{% endblock %}

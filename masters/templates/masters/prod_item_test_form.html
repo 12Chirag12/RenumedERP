@@ -1,0 +1,361 @@
+{% extends base_template %}
+{% load static %}
+{% block title %}Product / Item Test Master — PharmaERP{% endblock %}
+
+{% block content %}
+<div class="cu-page" data-page-init="prod_item_test">
+
+  <div class="cu-panel">
+    <div class="cu-card-header">
+      <div class="icon-wrap">
+        <i class="bi {% if edit_instance %}bi-pencil-fill{% else %}bi-journal-check{% endif %}"></i>
+      </div>
+      <div>
+        <h2>{% if edit_instance %}Edit Product / Item Test{% else %}New Product / Item Test{% endif %}</h2>
+        <p>{% if edit_instance %}Update tests and limitations for this product or item{% else %}Select RM, PM, or FG, choose a product/item, and define its tests & limitations{% endif %}</p>
+      </div>
+    </div>
+
+    <div class="cu-card-body">
+      {% include "includes/form_errors_alert.html" with form=form %}
+
+      <form method="POST" id="pitForm" action="{% url 'prod_item_test' %}{% if edit_instance %}?edit_pk={{ edit_instance.pk }}{% endif %}" hx-boost="false">
+        {% csrf_token %}
+        {{ form.tests_json }}
+
+        <div class="cu-section">
+          <div class="cu-section-fields">
+            <div class="cu-row-2-eq">
+              <div class="cu-field">
+                <label class="cu-label">Category <span class="req">*</span></label>
+                {{ form.category }}
+                {% if form.category.errors %}
+                  <span class="field-error">{{ form.category.errors.0 }}</span>
+                {% endif %}
+              </div>
+              <div class="cu-field">
+                <label class="cu-label">Product / Item <span class="req">*</span></label>
+                <select name="subject_id" id="pitSubjectSelect" class="cu-select searchable-dropdown"
+                        data-initial="{{ form.subject_id.value|default:'' }}">
+                  <option value="">— Select Product / Item —</option>
+                </select>
+                {% if form.subject_id.errors %}
+                  <span class="field-error">{{ form.subject_id.errors.0 }}</span>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="prod-grid-wrap" style="margin-top: 14px;">
+          <div class="prod-grid-toolbar">
+            <span class="prod-grid-label"><i class="bi bi-clipboard2-check"></i> Tests & Limitations</span>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span style="font-size:11px;color:var(--text-mid);margin-right:2px;">Insert symbol:</span>
+              <button type="button" class="btn-cancel pit-sym-btn" data-sym="°" title="Degree" style="padding:2px 8px;font-size:12px;min-width:28px;">°</button>
+              <button type="button" class="btn-cancel pit-sym-btn" data-sym="±" title="Plus/Minus" style="padding:2px 8px;font-size:12px;min-width:28px;">±</button>
+              <button type="button" class="btn-cancel pit-sym-btn" data-sym="≤" title="Less than or equal" style="padding:2px 8px;font-size:12px;min-width:28px;">≤</button>
+              <button type="button" class="btn-cancel pit-sym-btn" data-sym="≥" title="Greater than or equal" style="padding:2px 8px;font-size:12px;min-width:28px;">≥</button>
+              <button type="button" class="btn-cancel pit-sym-btn" data-sym="µ" title="Micro" style="padding:2px 8px;font-size:12px;min-width:28px;">µ</button>
+              <button type="button" class="btn-cancel pit-sym-btn" data-sym="°C" title="Degree Celsius" style="padding:2px 8px;font-size:12px;min-width:32px;">°C</button>
+              <button type="button" class="btn-add-row" id="pitAddTestBtn" style="margin-left:6px;">
+                <i class="bi bi-plus-lg"></i> Add test
+              </button>
+            </div>
+          </div>
+          <div class="table-scroll-body">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:42%;">Test <span class="req">*</span></th>
+                  <th style="width:50%;">Limitation <span class="req">*</span></th>
+                  <th style="width:8%;text-align:center;">Action</th>
+                </tr>
+              </thead>
+              <tbody id="pitRowsBody"></tbody>
+            </table>
+            <p class="prod-grid-empty" id="pitEmptyMsg" style="display:none;">
+              No tests added yet. Click <strong>Add test</strong> to start.
+            </p>
+          </div>
+          {% if form.tests_json.errors %}
+            <span class="field-error" style="display:block;padding:6px 12px;">{{ form.tests_json.errors.0 }}</span>
+          {% endif %}
+        </div>
+
+        <div class="cu-actions">
+          {% if edit_instance %}
+            <a href="{% url 'prod_item_test' %}" class="btn-cancel"><i class="bi bi-x"></i> Cancel</a>
+            <button type="submit" class="btn-save"><i class="bi bi-check2-circle"></i> Update</button>
+          {% else %}
+            <button type="submit" class="btn-save"><i class="bi bi-check2-circle"></i> Save</button>
+            <a href="{% url 'prod_item_test' %}" class="btn-cancel"><i class="bi bi-x"></i> Clear</a>
+          {% endif %}
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="table-card">
+    <div class="table-card-header">
+      <i class="bi bi-list-ul"></i>
+      <h3>All Product / Item Tests ({{ prod_item_tests.count }})</h3>
+    </div>
+    <div class="table-scroll-body">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Category</th>
+            <th>Product / Item</th>
+            <th>Tests & Limitations</th>
+            <th class="col-actions">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for h in prod_item_tests %}
+          <tr {% if edit_instance and edit_instance.pk == h.pk %}class="row-editing"{% endif %}>
+            <td class="col-idx">{{ forloop.counter }}</td>
+            <td><span class="type-badge">{{ h.category }}</span></td>
+            <td><strong>{{ h.subject_name }}</strong></td>
+            <td>
+              {% for d in h.tests.all %}
+                <div><strong>{{ d.test.test_name }}</strong>: {{ d.limitation }}</div>
+              {% endfor %}
+            </td>
+            <td class="col-actions">
+              <a href="{% url 'prod_item_test' %}?edit_pk={{ h.pk }}" hx-boost="false" class="btn-action btn-edit" title="Edit">
+                <i class="bi bi-pencil"></i>
+              </a>
+              <button type="button" class="btn-action btn-delete" title="Delete"
+                data-delete-url="{% url 'prod_item_test_delete' h.pk %}"
+                data-delete-name="{{ h.subject_name|escapejs }}"
+                onclick="openDeleteModal(this.dataset.deleteUrl, this.dataset.deleteName)">
+                <i class="bi bi-trash"></i>
+              </button>
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="5" class="empty-row">No product / item tests defined yet.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<script>
+(function () {
+  var catSel = document.getElementById('pitCategorySelect');
+  var subjSel = document.getElementById('pitSubjectSelect');
+  var hiddenJson = document.getElementById('pitTestsJson');
+  var tbody = document.getElementById('pitRowsBody');
+  var emptyMsg = document.getElementById('pitEmptyMsg');
+  var addBtn = document.getElementById('pitAddTestBtn');
+  var form = document.getElementById('pitForm');
+  if (!catSel || !subjSel || !tbody) return;
+
+  var availableTests = [];
+  var activeLimInput = null;
+  var rows = [];
+  try {
+    var parsed = JSON.parse(hiddenJson.value || '[]');
+    if (Array.isArray(parsed)) rows = parsed;
+  } catch (e) {
+    rows = [];
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function serialize() {
+    hiddenJson.value = JSON.stringify(rows.map(function (r) {
+      return { test_id: r.test_id || '', limitation: r.limitation || '' };
+    }));
+  }
+
+  function renderRows() {
+    tbody.innerHTML = '';
+    emptyMsg.style.display = rows.length ? 'none' : 'block';
+    rows.forEach(function (r, idx) {
+      var tr = document.createElement('tr');
+      var opts = '<option value="">— Select Test —</option>';
+      availableTests.forEach(function (t) {
+        opts += '<option value="' + t.id + '"' + (String(t.id) === String(r.test_id) ? ' selected' : '') + '>' + esc(t.name) + '</option>';
+      });
+      tr.innerHTML =
+        '<td><select class="cu-select pit-row-test">' + opts + '</select></td>' +
+        '<td><input type="text" class="cu-input pit-row-lim" maxlength="300" placeholder="e.g. 98.0% - 102.0% / NMT 0.5%" value="' + esc(r.limitation) + '"></td>' +
+        '<td style="text-align:center;"><button type="button" class="btn-del-row pit-row-del" title="Remove"><i class="bi bi-x"></i></button></td>';
+
+      tr.querySelector('.pit-row-test').addEventListener('change', function () {
+        rows[idx].test_id = this.value;
+        serialize();
+      });
+      var limInp = tr.querySelector('.pit-row-lim');
+      limInp.addEventListener('focus', function () {
+        activeLimInput = this;
+      });
+      limInp.addEventListener('input', function () {
+        rows[idx].limitation = this.value;
+        serialize();
+      });
+      tr.querySelector('.pit-row-del').addEventListener('click', function () {
+        rows.splice(idx, 1);
+        renderRows();
+        serialize();
+      });
+      tbody.appendChild(tr);
+    });
+    serialize();
+  }
+
+  function loadOptions(preserveSelection) {
+    var cat = catSel.value || 'RM';
+    var initialSubj = preserveSelection ? (subjSel.getAttribute('data-initial') || subjSel.value) : '';
+    fetch("{% url 'prod_item_test_options_ajax' %}?category=" + encodeURIComponent(cat), { credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (typeof destroySearchableDropdownsIn === 'function') destroySearchableDropdownsIn(subjSel);
+        subjSel.innerHTML = '<option value="">— Select Product / Item —</option>';
+        (data.subjects || []).forEach(function (s) {
+          var opt = document.createElement('option');
+          opt.value = s.id;
+          opt.textContent = s.name;
+          if (initialSubj && String(s.id) === String(initialSubj)) opt.selected = true;
+          subjSel.appendChild(opt);
+        });
+        subjSel.removeAttribute('data-initial');
+        if (typeof initSearchableDropdowns === 'function') initSearchableDropdowns(subjSel.parentNode);
+
+        availableTests = data.tests || [];
+        if (!preserveSelection) {
+          rows = rows.length ? rows.map(function (r) { return { test_id: '', limitation: r.limitation || '' }; }) : [{ test_id: '', limitation: '' }];
+        } else if (!rows.length) {
+          rows = [{ test_id: '', limitation: '' }];
+        }
+        renderRows();
+      });
+  }
+
+  catSel.addEventListener('change', function () {
+    loadOptions(false);
+  });
+  addBtn.addEventListener('click', function () {
+    rows.push({ test_id: '', limitation: '' });
+    renderRows();
+    setTimeout(function () {
+      var trs = tbody.querySelectorAll('tr');
+      var lastTr = trs[trs.length - 1];
+      if (lastTr) {
+        lastTr.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        lastTr.style.transition = 'background-color 0.4s ease';
+        lastTr.style.backgroundColor = '#ecfeff';
+        setTimeout(function () { lastTr.style.backgroundColor = ''; }, 1400);
+        var sel = lastTr.querySelector('.pit-row-test');
+        if (sel) { try { sel.focus(); } catch (e) {} }
+      }
+    }, 30);
+  });
+
+  function showPitError(msg, targetEl) {
+    if (!targetEl) return;
+    targetEl.style.borderColor = '#dc2626';
+    targetEl.style.boxShadow = '0 0 0 2px rgba(220, 38, 38, 0.15)';
+    var ddWrap = targetEl.parentNode && targetEl.parentNode.querySelector('.searchable-dd-trigger');
+    if (ddWrap) {
+      ddWrap.style.borderColor = '#dc2626';
+      ddWrap.style.boxShadow = '0 0 0 2px rgba(220, 38, 38, 0.15)';
+    }
+    var errSpan = document.createElement('span');
+    errSpan.className = 'field-error pit-inline-err';
+    errSpan.style.display = 'block';
+    errSpan.style.marginTop = '4px';
+    errSpan.textContent = msg;
+    targetEl.parentNode.appendChild(errSpan);
+    (ddWrap || targetEl).scrollIntoView({ behavior: 'smooth', block: 'center' });
+    try { (ddWrap || targetEl).focus(); } catch (e) {}
+  }
+
+  function clearPitErrors() {
+    document.querySelectorAll('.pit-inline-err').forEach(function (el) { el.remove(); });
+    subjSel.style.borderColor = '';
+    subjSel.style.boxShadow = '';
+    var ddWrap = subjSel.parentNode && subjSel.parentNode.querySelector('.searchable-dd-trigger');
+    if (ddWrap) { ddWrap.style.borderColor = ''; ddWrap.style.boxShadow = ''; }
+    tbody.querySelectorAll('.pit-row-test, .pit-row-lim').forEach(function (el) {
+      el.style.borderColor = '';
+      el.style.boxShadow = '';
+    });
+  }
+
+  form.addEventListener('submit', function (e) {
+    clearPitErrors();
+    serialize();
+    if (!subjSel.value) {
+      e.preventDefault();
+      showPitError('Please select a Product / Item.', subjSel);
+      return;
+    }
+    if (!rows.length) {
+      e.preventDefault();
+      showPitError('Add at least one test with its limitation.', addBtn);
+      return;
+    }
+    var seen = {};
+    var trs = tbody.querySelectorAll('tr');
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      var tr = trs[i];
+      var testEl = tr ? tr.querySelector('.pit-row-test') : null;
+      var limEl = tr ? tr.querySelector('.pit-row-lim') : null;
+      if (!r.test_id) {
+        e.preventDefault();
+        showPitError('Row ' + (i + 1) + ': please select a Test.', testEl);
+        return;
+      }
+      if (seen[r.test_id]) {
+        e.preventDefault();
+        showPitError('Row ' + (i + 1) + ': duplicate Test selected.', testEl);
+        return;
+      }
+      seen[r.test_id] = true;
+      if (!r.limitation || !String(r.limitation).trim()) {
+        e.preventDefault();
+        showPitError('Row ' + (i + 1) + ': Limitation is required.', limEl);
+        return;
+      }
+    }
+  });
+
+  document.querySelectorAll('.pit-sym-btn').forEach(function (btn) {
+    btn.addEventListener('mousedown', function (e) {
+      e.preventDefault();
+    });
+    btn.addEventListener('click', function () {
+      var sym = this.getAttribute('data-sym') || '';
+      var target = activeLimInput;
+      if (!target || !document.body.contains(target)) {
+        var allLims = tbody.querySelectorAll('.pit-row-lim');
+        target = allLims.length ? allLims[allLims.length - 1] : null;
+      }
+      if (!target) return;
+      var start = target.selectionStart != null ? target.selectionStart : target.value.length;
+      var end = target.selectionEnd != null ? target.selectionEnd : target.value.length;
+      target.value = target.value.slice(0, start) + sym + target.value.slice(end);
+      target.focus();
+      target.setSelectionRange(start + sym.length, start + sym.length);
+      target.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  });
+
+  loadOptions(true);
+})();
+</script>
+{% endblock %}

@@ -109,6 +109,20 @@ urlpatterns = [
      path('masters/supplier/<int:pk>/delete/',
           views.supplier_delete_view, name='supplier_delete'),
 
+     # ── Test ──────────────────────────────────────────────────────
+     path('masters/test/',
+          views.test_view, name='test'),
+     path('masters/test/<int:pk>/delete/',
+          views.test_delete_view, name='test_delete'),
+
+     # ── Product / Item Test ───────────────────────────────────────
+     path('masters/product-item-test/',
+          views.prod_item_test_view, name='prod_item_test'),
+     path('masters/product-item-test/<int:pk>/delete/',
+          views.prod_item_test_delete_view, name='prod_item_test_delete'),
+     path('masters/ajax/prod-item-test-options/',
+          views.prod_item_test_options_ajax, name='prod_item_test_options_ajax'),
+
      # ── BOM ───────────────────────────────────────────────────────
      path('masters/bom/',
           views.bom_view, name='bom'),

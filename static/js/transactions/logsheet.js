@@ -267,6 +267,30 @@
           }
           if (!pendingBody) return;
           pendingBody.innerHTML = '';
+          var selectedBatches = [];
+          var batchDtlIds = document.getElementById('lsBatchDtlIds');
+
+          function syncMultiBatchSelection() {
+            if (!selectedBatches.length) {
+              if (batchDtl) batchDtl.value = '';
+              if (batchDtlIds) batchDtlIds.value = '';
+              if (batchNoDisp) batchNoDisp.value = '';
+              return;
+            }
+            var first = selectedBatches[0];
+            selectPendingRow(first.b, first.tr);
+            selectedBatches.forEach(function (item) {
+              item.tr.classList.add('ls-pending-row--active');
+            });
+            if (batchDtlIds) {
+              batchDtlIds.value = selectedBatches.map(function (item) { return item.b.dtl_id; }).join(',');
+            }
+            if (batchNoDisp && selectedBatches.length > 1) {
+              batchNoDisp.value = selectedBatches.map(function (item) { return item.b.batch_no; }).join(', ') +
+                ' (' + selectedBatches.length + ' batches)';
+            }
+          }
+
           data.batches.forEach(function (b) {
             var tr = document.createElement('tr');
             tr.className = 'ls-pending-row';
@@ -275,7 +299,24 @@
             }
             tr.innerHTML = '<td>' + esc(b.batch_no) + '</td><td>' + esc(b.mfg_dt) + '</td><td>' + esc(b.exp_dt) + '</td>';
             tr.addEventListener('click', function () {
-              selectPendingRow(b, tr);
+              if (isEdit) {
+                selectPendingRow(b, tr);
+                return;
+              }
+              var existingIdx = -1;
+              for (var k = 0; k < selectedBatches.length; k++) {
+                if (String(selectedBatches[k].b.dtl_id) === String(b.dtl_id)) {
+                  existingIdx = k;
+                  break;
+                }
+              }
+              if (existingIdx >= 0) {
+                selectedBatches[existingIdx].tr.classList.remove('ls-pending-row--active');
+                selectedBatches.splice(existingIdx, 1);
+              } else {
+                selectedBatches.push({ b: b, tr: tr });
+              }
+              syncMultiBatchSelection();
             });
             pendingBody.appendChild(tr);
 

@@ -27,9 +27,205 @@ from .models import (
     MstTransport, MstPdnStage, MstItemType,
     MstColor, MstShape, MstCoatType, MstProdCat, MstCapsule,
     MstPkgStyle, MstExpenses, MstExpGroup, MstProd, MstItem, MstCust, MstSupplier, MstCustProd,
-    MstBomRmHed, MstBomRmDtl, MstBomPmHed, MstBomPmDtl
+    MstBomRmHed, MstBomRmDtl, MstBomPmHed, MstBomPmDtl, MstTest,
+    MstProdItemTestHed, MstProdItemTestDtl
 )
 from django.utils import timezone
+
+
+class TestForm(forms.Form):
+    """Create / edit a Test (MstTest) record with RM, PM, FG applicability checkboxes."""
+
+    test_name = forms.CharField(
+        max_length=200,
+        label='Test Name',
+        error_messages={'required': 'Test name is required.'},
+        widget=forms.TextInput(attrs={
+            'class': 'cu-input',
+            'id': 'testNameInput',
+            'placeholder': 'Enter test name',
+            'autocomplete': 'off',
+        }),
+    )
+    is_rm = forms.BooleanField(required=False, label='RM (Raw Material)')
+    is_pm = forms.BooleanField(required=False, label='PM (Packing Material)')
+    is_fg = forms.BooleanField(required=False, label='FG (Finished Goods)')
+
+    def __init__(self, *args, instance=None, **kwargs):
+        self.instance = instance
+        if instance is not None and 'initial' not in kwargs:
+            kwargs['initial'] = {
+                'test_name': instance.test_name,
+                'is_rm': instance.is_rm,
+                'is_pm': instance.is_pm,
+                'is_fg': instance.is_fg,
+            }
+        super().__init__(*args, **kwargs)
+
+    def clean_test_name(self):
+        name = (self.cleaned_data.get('test_name') or '').strip()
+        if not name:
+            raise forms.ValidationError('Test name is required.')
+        qs = MstTest.objects.filter(test_name__iexact=name)
+        if self.instance:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise forms.ValidationError(f'Test "{name}" already exists.')
+        return name
+
+    def clean(self):
+        cleaned = super().clean()
+        if not (cleaned.get('is_rm') or cleaned.get('is_pm') or cleaned.get('is_fg')):
+            raise forms.ValidationError('Select at least one category (RM, PM, or FG).')
+        return cleaned
+
+    def save(self):
+        cd = self.cleaned_data
+        fields = {
+            'test_name': cd['test_name'],
+            'is_rm': bool(cd.get('is_rm')),
+            'is_pm': bool(cd.get('is_pm')),
+            'is_fg': bool(cd.get('is_fg')),
+        }
+        if self.instance:
+            for k, v in fields.items():
+                setattr(self.instance, k, v)
+            self.instance.save()
+            return self.instance
+        return MstTest.objects.create(**fields)
+
+
+class ProdItemTestForm(forms.Form):
+    """Create / edit a Product / Item Test (MstProdItemTestHed + MstProdItemTestDtl)."""
+
+    category = forms.ChoiceField(
+        choices=MstProdItemTestHed.CATEGORY_CHOICES,
+        label='Category',
+        widget=forms.Select(attrs={'class': 'cu-select', 'id': 'pitCategorySelect'}),
+    )
+    subject_id = forms.IntegerField(
+        label='Product / Item',
+        error_messages={'required': 'Select a product or item.', 'invalid': 'Invalid product or item.'},
+        widget=forms.Select(attrs={'class': 'cu-select searchable-dropdown', 'id': 'pitSubjectSelect'}),
+    )
+    tests_json = forms.CharField(
+        required=False,
+        widget=forms.HiddenInput(attrs={'id': 'pitTestsJson'}),
+    )
+
+    def __init__(self, *args, instance=None, **kwargs):
+        self.instance = instance
+        if instance is not None and 'initial' not in kwargs:
+            rows = [
+                {
+                    'test_id': d.test_id,
+                    'test_name': d.test.test_name,
+                    'limitation': d.limitation,
+                }
+                for d in instance.tests.select_related('test').all()
+            ]
+            kwargs['initial'] = {
+                'category': instance.category,
+                'subject_id': instance.product_id if instance.category == MstProdItemTestHed.CAT_FG else instance.item_id,
+                'tests_json': _json.dumps(rows),
+            }
+        super().__init__(*args, **kwargs)
+
+    def clean_tests_json(self):
+        raw = self.cleaned_data.get('tests_json') or '[]'
+        try:
+            rows = _json.loads(raw)
+        except Exception:
+            raise forms.ValidationError('Invalid tests data.')
+        if not isinstance(rows, list) or not rows:
+            raise forms.ValidationError('Add at least one test with its limitation.')
+        cat = self.data.get('category') or (self.instance.category if self.instance else MstProdItemTestHed.CAT_RM)
+        seen_tests = set()
+        validated = []
+        for idx, row in enumerate(rows, start=1):
+            if not isinstance(row, dict):
+                raise forms.ValidationError(f'Row {idx}: invalid test row.')
+            tid = row.get('test_id')
+            lim = (row.get('limitation') or '').strip()
+            if not tid:
+                raise forms.ValidationError(f'Row {idx}: select a test.')
+            try:
+                test_obj = MstTest.objects.get(pk=int(tid))
+            except (MstTest.DoesNotExist, TypeError, ValueError):
+                raise forms.ValidationError(f'Row {idx}: invalid test.')
+            if cat == MstProdItemTestHed.CAT_RM and not test_obj.is_rm:
+                raise forms.ValidationError(f'Row {idx}: "{test_obj.test_name}" is not enabled for RM.')
+            if cat == MstProdItemTestHed.CAT_PM and not test_obj.is_pm:
+                raise forms.ValidationError(f'Row {idx}: "{test_obj.test_name}" is not enabled for PM.')
+            if cat == MstProdItemTestHed.CAT_FG and not test_obj.is_fg:
+                raise forms.ValidationError(f'Row {idx}: "{test_obj.test_name}" is not enabled for FG.')
+            if test_obj.pk in seen_tests:
+                raise forms.ValidationError(f'Row {idx}: duplicate test "{test_obj.test_name}".')
+            seen_tests.add(test_obj.pk)
+            if not lim:
+                raise forms.ValidationError(f'Row {idx}: limitation is required for "{test_obj.test_name}".')
+            if len(lim) > 300:
+                raise forms.ValidationError(f'Row {idx}: limitation must be 300 characters or fewer.')
+            validated.append({'test': test_obj, 'limitation': lim})
+        return validated
+
+    def clean(self):
+        cleaned = super().clean()
+        cat = cleaned.get('category')
+        sid = cleaned.get('subject_id')
+        if not cat or not sid:
+            return cleaned
+        if cat == MstProdItemTestHed.CAT_FG:
+            prod = MstProd.objects.filter(pk=sid).first()
+            if not prod:
+                self.add_error('subject_id', 'Selected product does not exist.')
+                return cleaned
+            qs = MstProdItemTestHed.objects.filter(product=prod)
+            if self.instance:
+                qs = qs.exclude(pk=self.instance.pk)
+            if qs.exists():
+                self.add_error('subject_id', f'Tests already defined for "{prod.prod_name}". Edit the existing record.')
+            cleaned['_product'] = prod
+            cleaned['_item'] = None
+        else:
+            item = MstItem.objects.filter(pk=sid, item_category_id=cat).first()
+            if not item:
+                self.add_error('subject_id', f'Selected item does not belong to {cat}.')
+                return cleaned
+            qs = MstProdItemTestHed.objects.filter(item=item)
+            if self.instance:
+                qs = qs.exclude(pk=self.instance.pk)
+            if qs.exists():
+                self.add_error('subject_id', f'Tests already defined for "{item.item_name}". Edit the existing record.')
+            cleaned['_item'] = item
+            cleaned['_product'] = None
+        return cleaned
+
+    def save(self):
+        cd = self.cleaned_data
+        with db_transaction.atomic():
+            if self.instance:
+                hed = self.instance
+                hed.category = cd['category']
+                hed.item = cd['_item']
+                hed.product = cd['_product']
+                hed.save()
+                hed.tests.all().delete()
+            else:
+                hed = MstProdItemTestHed.objects.create(
+                    category=cd['category'],
+                    item=cd['_item'],
+                    product=cd['_product'],
+                )
+            MstProdItemTestDtl.objects.bulk_create([
+                MstProdItemTestDtl(
+                    header=hed,
+                    test=r['test'],
+                    limitation=r['limitation'],
+                )
+                for r in cd['tests_json']
+            ])
+            return hed
 
 
 def _bom_batch_nos_from_lakh(batch_size):

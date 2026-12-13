@@ -105,6 +105,10 @@ class LogSheetForm(forms.Form):
         error_messages={'required': 'Select a pending batch.', 'invalid': 'Invalid batch selection.'},
         widget=forms.HiddenInput(attrs={'id': 'lsBatchDtlId'}),
     )
+    batch_dtl_ids = forms.CharField(
+        required=False,
+        widget=forms.HiddenInput(attrs={'id': 'lsBatchDtlIds'}),
+    )
     mfg_dt = forms.CharField(
         max_length=8,
         label='MFG date',
@@ -352,6 +356,46 @@ class LogSheetForm(forms.Form):
                     ).exists()
                     locked.log_sheet_flg = 'Y' if has_first and has_second else 'N'
                 locked.save(update_fields=['mfg_dt', 'exp_dt', 'log_sheet_flg'])
+
+                # If multiple batches were selected on create, save the remaining batches too.
+                if not self.instance:
+                    raw_ids = (cd.get('batch_dtl_ids') or '').strip()
+                    extra_ids = []
+                    for part in raw_ids.split(','):
+                        part = part.strip()
+                        if part.isdigit() and int(part) != locked.pk:
+                            extra_ids.append(int(part))
+                    for eid in extra_ids:
+                        elocked = (
+                            TrnBatchDtl.objects.select_for_update()
+                            .select_related('batch__customer', 'batch__product')
+                            .filter(pk=eid, batch__customer=cd['customer'], batch__product=cd['product'])
+                            .first()
+                        )
+                        if not elocked:
+                            continue
+                        if pl == MstProd.LAYER_SINGLE and TrnLogSheet.objects.filter(batch_line_id=elocked.pk, layer_slot=LOGSHEET_LAYER_SLOT_SINGLE).exists():
+                            continue
+                        if pl == MstProd.LAYER_DOUBLE and TrnLogSheet.objects.filter(batch_line_id=elocked.pk, layer_slot=slot).exists():
+                            continue
+                        TrnLogSheet(
+                            section=cd['section'],
+                            gran_dt=cd['gran_dt'],
+                            customer=cd['customer'],
+                            shift_id=cd['shift'],
+                            product=cd['product'],
+                            batch_line=elocked,
+                            blend_dt=cd.get('blend_dt'),
+                            dpr_flg='N',
+                            layer_slot=slot,
+                        ).save()
+                        if pl == MstProd.LAYER_SINGLE:
+                            elocked.log_sheet_flg = 'Y'
+                        else:
+                            h1 = TrnLogSheet.objects.filter(batch_line_id=elocked.pk, layer_slot=LOGSHEET_LAYER_SLOT_FIRST).exists()
+                            h2 = TrnLogSheet.objects.filter(batch_line_id=elocked.pk, layer_slot=LOGSHEET_LAYER_SLOT_SECOND).exists()
+                            elocked.log_sheet_flg = 'Y' if h1 and h2 else 'N'
+                        elocked.save(update_fields=['log_sheet_flg'])
                 return row
         except IntegrityError:
             raise forms.ValidationError(

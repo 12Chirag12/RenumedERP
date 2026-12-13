@@ -393,3 +393,112 @@ class ItemSafeDeleteTests(TestCase):
         self.assertTrue(MstItem.objects.filter(pk=item.pk).exists())
 
 
+class TestMasterTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        from django.contrib.auth.models import User
+        cls.user = User.objects.create_user(username='test_master_admin', password='pw', is_superuser=True)
+
+    def test_create_edit_delete_test_master(self):
+        from masters.models import MstTest
+
+        self.client.force_login(self.user)
+        resp = self.client.get(reverse('test'))
+        self.assertEqual(resp.status_code, 200)
+
+        # Requires at least one checkbox
+        resp = self.client.post(reverse('test'), {'test_name': 'Assay'})
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(MstTest.objects.filter(test_name='Assay').exists())
+
+        # Create valid test
+        resp = self.client.post(reverse('test'), {
+            'test_name': 'Assay',
+            'is_rm': 'on',
+            'is_fg': 'on',
+        })
+        self.assertEqual(resp.status_code, 302)
+        obj = MstTest.objects.get(test_name='Assay')
+        self.assertTrue(obj.is_rm)
+        self.assertFalse(obj.is_pm)
+        self.assertTrue(obj.is_fg)
+
+        # Edit test
+        resp = self.client.post(f"{reverse('test')}?edit_pk={obj.pk}", {
+            'test_name': 'Assay HPLC',
+            'is_pm': 'on',
+        })
+        self.assertEqual(resp.status_code, 302)
+        obj.refresh_from_db()
+        self.assertEqual(obj.test_name, 'Assay HPLC')
+        self.assertFalse(obj.is_rm)
+        self.assertTrue(obj.is_pm)
+
+        # Delete test
+        resp = self.client.post(reverse('test_delete', args=[obj.pk]))
+        self.assertEqual(resp.status_code, 302)
+        self.assertFalse(MstTest.objects.filter(pk=obj.pk).exists())
+
+
+class ProdItemTestMasterTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        from django.contrib.auth.models import User
+        from masters.models import MstTest
+
+        cls.user = User.objects.create_user(username='pit_admin', password='pw', is_superuser=True)
+        cls.cat_rm = MstProdCat.objects.create(prod_cat_id='RM', prod_cat_name='Raw Material')
+        cls.cat_fg = MstProdCat.objects.create(prod_cat_id='FG', prod_cat_name='Finished Good')
+        cls.it_type_rm = MstItemType.objects.create(item_type_name='API', item_category=cls.cat_rm)
+        cls.it_type_fg = MstItemType.objects.create(item_type_name='Tablet', item_category=cls.cat_fg)
+        cls.uom = MstUom.objects.create(uom_name='KG')
+        cls.item = MstItem.objects.create(
+            item_name='Paracetamol IP',
+            item_type=cls.it_type_rm,
+            item_category=cls.cat_rm,
+            uom=cls.uom,
+        )
+        cls.prod = MstProd.objects.create(
+            prod_name='Fakpar 325',
+            prod_type=cls.it_type_fg,
+            prod_category=cls.cat_fg,
+            uom=cls.uom,
+        )
+        cls.test_rm = MstTest.objects.create(test_name='LOD', is_rm=True)
+        cls.test_fg = MstTest.objects.create(test_name='Dissolution', is_fg=True)
+
+    def test_create_edit_delete_prod_item_test(self):
+        import json
+        from masters.models import MstProdItemTestHed
+
+        self.client.force_login(self.user)
+        resp = self.client.get(reverse('prod_item_test'))
+        self.assertEqual(resp.status_code, 200)
+
+        # Create RM item test
+        resp = self.client.post(reverse('prod_item_test'), {
+            'category': 'RM',
+            'subject_id': self.item.pk,
+            'tests_json': json.dumps([{'test_id': self.test_rm.pk, 'limitation': 'NMT 0.5%'}]),
+        })
+        self.assertEqual(resp.status_code, 302)
+        hed = MstProdItemTestHed.objects.get(item=self.item)
+        self.assertEqual(hed.tests.count(), 1)
+        self.assertEqual(hed.tests.first().limitation, 'NMT 0.5%')
+
+        # Edit limitation
+        resp = self.client.post(f"{reverse('prod_item_test')}?edit_pk={hed.pk}", {
+            'category': 'RM',
+            'subject_id': self.item.pk,
+            'tests_json': json.dumps([{'test_id': self.test_rm.pk, 'limitation': 'NMT 0.3%'}]),
+        })
+        self.assertEqual(resp.status_code, 302)
+        hed.refresh_from_db()
+        self.assertEqual(hed.tests.first().limitation, 'NMT 0.3%')
+
+        # Delete
+        resp = self.client.post(reverse('prod_item_test_delete', args=[hed.pk]))
+        self.assertEqual(resp.status_code, 302)
+        self.assertFalse(MstProdItemTestHed.objects.filter(pk=hed.pk).exists())
+
+

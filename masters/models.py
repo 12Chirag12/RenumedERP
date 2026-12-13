@@ -1289,6 +1289,132 @@ class FinancialYear(models.Model):
             if qs.exists():
                 raise ValidationError({'is_current': 'Only one Financial Year can be current.'})
 
+
+class MstTest(models.Model):
+    """
+    Table: MstTest
+    Quality/testing master with applicable material category flags (RM, PM, FG).
+    """
+
+    test_id = models.AutoField(primary_key=True)
+    test_name = models.CharField(
+        max_length=200,
+        unique=True,
+        verbose_name='Test Name',
+    )
+    is_rm = models.BooleanField(default=False, verbose_name='RM (Raw Material)')
+    is_pm = models.BooleanField(default=False, verbose_name='PM (Packing Material)')
+    is_fg = models.BooleanField(default=False, verbose_name='FG (Finished Goods)')
+
+    class Meta:
+        db_table = 'MstTest'
+        verbose_name = 'Test'
+        verbose_name_plural = 'Tests'
+        ordering = ['test_name']
+
+    def __str__(self):
+        return self.test_name
+
+
+class MstProdItemTestHed(models.Model):
+    """
+    Table: MstProdItemTestHed
+    Maps a single RM/PM item or FG product to its applicable tests and limitations.
+    """
+
+    CAT_RM = 'RM'
+    CAT_PM = 'PM'
+    CAT_FG = 'FG'
+    CATEGORY_CHOICES = [
+        (CAT_RM, 'RM (Raw Material)'),
+        (CAT_PM, 'PM (Packing Material)'),
+        (CAT_FG, 'FG (Finished Goods)'),
+    ]
+
+    prod_item_test_id = models.AutoField(primary_key=True)
+    category = models.CharField(
+        max_length=2,
+        choices=CATEGORY_CHOICES,
+        verbose_name='Category',
+    )
+    item = models.OneToOneField(
+        MstItem,
+        on_delete=models.PROTECT,
+        db_column='item_id',
+        null=True,
+        blank=True,
+        related_name='prod_item_test_header',
+        verbose_name='Item (RM/PM)',
+    )
+    product = models.OneToOneField(
+        MstProd,
+        on_delete=models.PROTECT,
+        db_column='prod_id',
+        null=True,
+        blank=True,
+        related_name='prod_item_test_header',
+        verbose_name='Product (FG)',
+    )
+
+    class Meta:
+        db_table = 'MstProdItemTestHed'
+        verbose_name = 'Product / Item Test'
+        verbose_name_plural = 'Product / Item Tests'
+        ordering = ['-prod_item_test_id']
+
+    @property
+    def subject_name(self):
+        if self.product_id:
+            return self.product.prod_name
+        if self.item_id:
+            return self.item.item_name
+        return ''
+
+    def __str__(self):
+        return f'{self.category} — {self.subject_name}'
+
+
+class MstProdItemTestDtl(models.Model):
+    """
+    Table: MstProdItemTestDtl
+    Individual test and limitation row for MstProdItemTestHed.
+    """
+
+    dtl_id = models.AutoField(primary_key=True)
+    header = models.ForeignKey(
+        MstProdItemTestHed,
+        on_delete=models.CASCADE,
+        db_column='prod_item_test_id',
+        related_name='tests',
+        verbose_name='Product / Item Test',
+    )
+    test = models.ForeignKey(
+        MstTest,
+        on_delete=models.PROTECT,
+        db_column='test_id',
+        related_name='prod_item_test_lines',
+        verbose_name='Test',
+    )
+    limitation = models.CharField(
+        max_length=300,
+        verbose_name='Limitation',
+    )
+
+    class Meta:
+        db_table = 'MstProdItemTestDtl'
+        verbose_name = 'Product / Item Test Detail'
+        verbose_name_plural = 'Product / Item Test Details'
+        ordering = ['dtl_id']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['header', 'test'],
+                name='unique_prod_item_test_row',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.header} — {self.test.test_name}: {self.limitation}'
+
     def save(self, *args, **kwargs):
         self.full_clean()
         super().save(*args, **kwargs)

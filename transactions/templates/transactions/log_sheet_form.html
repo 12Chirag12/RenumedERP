@@ -73,6 +73,7 @@
                     <label class="cu-label" for="lsBatchNoDisplay">Batch no.</label>
                     <input type="text" id="lsBatchNoDisplay" class="cu-input" readonly tabindex="-1" placeholder="Select from pending list" autocomplete="off">
                     {{ form.batch_dtl_id }}
+        {{ form.batch_dtl_ids }}
                     {{ form.layer_slot }}
                     {% if form.batch_dtl_id.errors %}<span class="field-error">{{ form.batch_dtl_id.errors.0 }}</span>{% endif %}
                     {% if form.layer_slot.errors %}<span class="field-error">{{ form.layer_slot.errors.0 }}</span>{% endif %}

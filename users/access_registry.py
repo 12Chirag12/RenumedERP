@@ -61,6 +61,9 @@ ACCESS_SECTIONS = (
             _m('masters.supplier', 'Supplier', 'supplier', ['supplier_delete']),
             _m('masters.bom', 'BOM', 'bom',
                ['bom_delete', 'bom_records_ajax', 'item_uom_ajax', 'product_type_ajax']),
+            _m('masters.test', 'Test', 'test', ['test_delete']),
+            _m('masters.prod_item_test', 'Product / Item Test', 'prod_item_test',
+               ['prod_item_test_delete', 'prod_item_test_options_ajax']),
         ],
     },
     {

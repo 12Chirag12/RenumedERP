@@ -47,15 +47,14 @@ from .forms import (
     StateForm, TransporterForm, ProdStageForm, ItemTypeForm,
     ColorForm, ShapeForm, CoatTypeForm, ProdCatForm, CapsuleForm,
     PkgStyleForm, ExpensesForm, ProductForm, ItemForm, CustomerForm, SupplierForm,
-    BomRmForm, BomPmForm
+    BomRmForm, BomPmForm, TestForm, ProdItemTestForm
 )
 from .models import (
     MstSection, MstMachine, MstOperator, MstUom, MstState,
     MstTransport, MstPdnStage, MstItemType,
     MstColor, MstShape, MstCoatType, MstProdCat, MstCapsule,
     MstPkgStyle, MstExpenses, MstExpGroup, MstProd, MstItem, MstCust, MstSupplier, MstCustProd,
-    MstBomRmHed, MstBomPmHed
-    
+    MstBomRmHed, MstBomPmHed, MstTest, MstProdItemTestHed
 )
 from .constants import get_departments
 
@@ -1007,3 +1006,73 @@ def product_type_ajax(request):
         })
     except MstProd.DoesNotExist:
         return JsonResponse({'product_type': ''})
+
+
+@login_required
+def test_view(request):
+    return combined_view(
+        request, MstTest, TestForm,
+        'masters/test_form.html', 'tests', 'test',
+    )
+
+
+@login_required
+def test_delete_view(request, pk):
+    return delete_object(request, MstTest, pk, 'test', 'test_name')
+
+
+@login_required
+def prod_item_test_view(request):
+    return combined_view(
+        request,
+        MstProdItemTestHed,
+        ProdItemTestForm,
+        'masters/prod_item_test_form.html',
+        'prod_item_tests',
+        'prod_item_test',
+        queryset=MstProdItemTestHed.objects.select_related('item', 'product').prefetch_related('tests__test').all(),
+    )
+
+
+@login_required
+def prod_item_test_delete_view(request, pk):
+    if request.method == 'POST':
+        obj = get_object_or_404(MstProdItemTestHed, pk=pk)
+        label = str(obj)
+        obj.delete()
+        messages.success(request, f'"{label}" deleted successfully.')
+    return redirect('prod_item_test')
+
+
+@login_required
+@require_GET
+def prod_item_test_options_ajax(request):
+    cat = (request.GET.get('category') or 'RM').strip().upper()
+    if cat == MstProdItemTestHed.CAT_FG:
+        subjects = [
+            {'id': p.prod_id, 'name': p.prod_name}
+            for p in MstProd.objects.order_by('prod_name')
+        ]
+        tests = [
+            {'id': t.test_id, 'name': t.test_name}
+            for t in MstTest.objects.filter(is_fg=True).order_by('test_name')
+        ]
+    elif cat == MstProdItemTestHed.CAT_PM:
+        subjects = [
+            {'id': i.item_id, 'name': i.item_name}
+            for i in MstItem.objects.filter(item_category_id='PM').order_by('item_name')
+        ]
+        tests = [
+            {'id': t.test_id, 'name': t.test_name}
+            for t in MstTest.objects.filter(is_pm=True).order_by('test_name')
+        ]
+    else:
+        subjects = [
+            {'id': i.item_id, 'name': i.item_name}
+            for i in MstItem.objects.filter(item_category_id='RM').order_by('item_name')
+        ]
+        tests = [
+            {'id': t.test_id, 'name': t.test_name}
+            for t in MstTest.objects.filter(is_rm=True).order_by('test_name')
+        ]
+    return JsonResponse({'subjects': subjects, 'tests': tests})
