@@ -2067,3 +2067,246 @@ class TrnSlsDtl2(models.Model):
     def save(self, *args, **kwargs):
         self.full_clean()
         super().save(*args, **kwargs)
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# CERTIFICATE OF ANALYSIS (COA) — FP / RM / PM
+# ═════════════════════════════════════════════════════════════════════════════
+
+COA_TYPE_FP = 'FP'
+COA_TYPE_RM = 'RM'
+COA_TYPE_PM = 'PM'
+COA_TYPE_CHOICES = [
+    (COA_TYPE_FP, 'Finished Product (FP)'),
+    (COA_TYPE_RM, 'Raw Material (RM)'),
+    (COA_TYPE_PM, 'Packing Material (PM)'),
+]
+
+COA_OPINION_COMPLIES = 'COMPLIES'
+COA_OPINION_NOT_COMPLIES = 'NOT_COMPLIES'
+COA_OPINION_CHOICES = [
+    (COA_OPINION_COMPLIES, 'Complies / Standard Quality'),
+    (COA_OPINION_NOT_COMPLIES, 'Does Not Comply / Not of Standard Quality'),
+]
+
+
+class TrnCoaHed(models.Model):
+    """
+    Certificate of Analysis Header (TrnCoaHed).
+    Supports Finished Product (FP), Raw Material (RM), and Packing Material (PM) COAs
+    mapped to Masters (MstProd, MstItem, MstCust, MstSupplier, MstTest, MstProdItemTestHed)
+    and Transactions (TrnBatchDtl, TrnInwHed, TrnInwDtl2).
+    """
+
+    coa_id = models.AutoField(primary_key=True)
+    coa_type = models.CharField(
+        max_length=2,
+        choices=COA_TYPE_CHOICES,
+        default=COA_TYPE_FP,
+        verbose_name='COA type',
+    )
+    report_no = models.CharField(
+        max_length=50,
+        unique=True,
+        verbose_name='Report / A.R. No.',
+    )
+    financial_year = models.ForeignKey(
+        'masters.FinancialYear',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='coa_headers',
+        verbose_name='Financial year',
+    )
+
+    # FP links
+    customer = models.ForeignKey(
+        'masters.MstCust',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        db_column='cust_id',
+        related_name='coa_headers',
+        verbose_name='Customer / Party',
+    )
+    product = models.ForeignKey(
+        'masters.MstProd',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        db_column='prod_id',
+        related_name='coa_headers',
+        verbose_name='Product (FP)',
+    )
+    batch_line = models.ForeignKey(
+        TrnBatchDtl,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        db_column='batch_dtl_id',
+        related_name='coa_headers',
+        verbose_name='Allocated batch',
+    )
+
+    # RM / PM links
+    inward = models.ForeignKey(
+        TrnInwHed,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        db_column='inward_id',
+        related_name='coa_headers',
+        verbose_name='Inward (GRN)',
+    )
+    inward_batch = models.ForeignKey(
+        TrnInwDtl2,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        db_column='inward_dtl2_id',
+        related_name='coa_headers',
+        verbose_name='Inward batch line',
+    )
+    item = models.ForeignKey(
+        'masters.MstItem',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        db_column='item_id',
+        related_name='coa_headers',
+        verbose_name='Item (RM / PM)',
+    )
+    supplier = models.ForeignKey(
+        'masters.MstSupplier',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        db_column='supl_id',
+        related_name='coa_headers',
+        verbose_name='Supplier',
+    )
+
+    # Snapshot / COA Metadata
+    batch_no = models.CharField(max_length=40, verbose_name='Batch No.')
+    batch_size = models.CharField(max_length=60, blank=True, default='', verbose_name='Batch size')
+    qty_received = models.CharField(max_length=60, blank=True, default='', verbose_name='Qty. received')
+    mfg_dt = models.CharField(max_length=20, blank=True, default='', verbose_name='Mfg. date')
+    exp_dt = models.CharField(max_length=20, blank=True, default='', verbose_name='Exp. date')
+
+    sampled_qty = models.CharField(max_length=80, blank=True, default='', verbose_name='Sampled quantity')
+    sampled_by = models.CharField(max_length=80, blank=True, default='', verbose_name='Sampled by')
+    receipt_dt = models.DateField(null=True, blank=True, verbose_name='Date of receipt / sampling')
+    report_dt = models.DateField(verbose_name='Date of report / analysis')
+    release_dt = models.DateField(null=True, blank=True, verbose_name='Date of release')
+
+    manufacturer = models.CharField(max_length=150, blank=True, default='', verbose_name='Manufacturer')
+    license_no = models.CharField(max_length=80, blank=True, default='', verbose_name='License code')
+    spec_ref = models.CharField(max_length=150, blank=True, default='', verbose_name='Specification / PMS No.')
+
+    challan_no = models.CharField(max_length=60, blank=True, default='', verbose_name='Challan No.')
+    challan_dt = models.DateField(null=True, blank=True, verbose_name='Challan date')
+    grn_no = models.CharField(max_length=40, blank=True, default='', verbose_name='G.R.N. No.')
+    grn_dt = models.DateField(null=True, blank=True, verbose_name='G.R.N. date')
+    ptl_ref = models.CharField(max_length=120, blank=True, default='', verbose_name='P.T.L. R. No. & Date')
+
+    opinion = models.CharField(
+        max_length=20,
+        choices=COA_OPINION_CHOICES,
+        default=COA_OPINION_COMPLIES,
+        verbose_name='Opinion / Compliance',
+    )
+    remarks = models.CharField(max_length=500, blank=True, default='', verbose_name='Remarks')
+
+    analysed_by = models.CharField(max_length=100, blank=True, default='', verbose_name='Analysed by')
+    reviewed_by = models.CharField(max_length=100, blank=True, default='', verbose_name='Reviewed by')
+    checked_by = models.CharField(max_length=100, blank=True, default='', verbose_name='Checked by')
+    approved_by = models.CharField(max_length=100, blank=True, default='', verbose_name='Approved by')
+
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='coa_created',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'TrnCoaHed'
+        verbose_name = 'Certificate of Analysis (COA)'
+        verbose_name_plural = 'Certificates of Analysis (COA)'
+        ordering = ['-report_dt', '-coa_id']
+
+    def __str__(self):
+        return f'{self.report_no} ({self.coa_type}) — {self.subject_label}'
+
+    @property
+    def subject_label(self):
+        if self.coa_type == COA_TYPE_FP and self.product:
+            return self.product.prod_name
+        if self.item:
+            return self.item.item_name
+        return self.batch_no or 'COA'
+
+
+class TrnCoaTestDtl(models.Model):
+    """Test Applied row for TrnCoaHed (Sr. No., Test, Result, Specifications / Limit)."""
+
+    dtl_id = models.AutoField(primary_key=True)
+    coa = models.ForeignKey(
+        TrnCoaHed,
+        on_delete=models.CASCADE,
+        db_column='coa_id',
+        related_name='test_lines',
+        verbose_name='COA header',
+    )
+    sr_no = models.PositiveIntegerField(default=1, verbose_name='Sr. No.')
+    test = models.ForeignKey(
+        'masters.MstTest',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        db_column='test_id',
+        related_name='coa_test_lines',
+        verbose_name='Master test',
+    )
+    test_name = models.CharField(max_length=200, verbose_name='Test')
+    result = models.CharField(max_length=300, blank=True, default='', verbose_name='Result')
+    specification = models.CharField(max_length=300, blank=True, default='', verbose_name='Specifications / Limit')
+
+    class Meta:
+        db_table = 'TrnCoaTestDtl'
+        verbose_name = 'COA test line'
+        verbose_name_plural = 'COA test lines'
+        ordering = ['sr_no', 'dtl_id']
+
+    def __str__(self):
+        return f'{self.sr_no}. {self.test_name}'
+
+
+class TrnCoaAssayDtl(models.Model):
+    """Assay ingredient sub-table row for Finished Product COA."""
+
+    assay_id = models.AutoField(primary_key=True)
+    coa = models.ForeignKey(
+        TrnCoaHed,
+        on_delete=models.CASCADE,
+        db_column='coa_id',
+        related_name='assay_lines',
+        verbose_name='COA header',
+    )
+    ingredient_name = models.CharField(max_length=200, verbose_name='Name of ingredient / tablet')
+    labeled_amount = models.CharField(max_length=60, blank=True, default='', verbose_name='Labeled amount / tablet')
+    observed_amount = models.CharField(max_length=60, blank=True, default='', verbose_name='Observed amount / tablet')
+    percent_labeled = models.CharField(max_length=40, blank=True, default='', verbose_name='% of labeled amount')
+    limit = models.CharField(max_length=80, blank=True, default='', verbose_name='Limit')
+
+    class Meta:
+        db_table = 'TrnCoaAssayDtl'
+        verbose_name = 'COA assay line'
+        verbose_name_plural = 'COA assay lines'
+        ordering = ['assay_id']
+
+    def __str__(self):
+        return f'{self.ingredient_name} ({self.observed_amount})'

@@ -173,5 +173,12 @@ urlpatterns = [
         views.pkg_cont_list_ajax,
         name='pkg_cont_list_ajax',
     ),
+    path('transactions/coa/', views.coa_view, name='coa'),
+    path('transactions/coa/<int:pk>/delete/', views.coa_delete_view, name='coa_delete'),
+    path('transactions/coa/<int:pk>/print/', views.coa_print_view, name='coa_print'),
+    path('transactions/ajax/coa/next-report-no/', views.coa_next_report_no_ajax, name='coa_next_report_no_ajax'),
+    path('transactions/ajax/coa/subject-options/', views.coa_subject_options_ajax, name='coa_subject_options_ajax'),
+    path('transactions/ajax/coa/subject-meta/', views.coa_subject_meta_ajax, name='coa_subject_meta_ajax'),
+    path('transactions/ajax/coa/list/', views.coa_list_ajax, name='coa_list_ajax'),
 ]
 

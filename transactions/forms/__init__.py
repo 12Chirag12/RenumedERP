@@ -5,6 +5,7 @@ Import from ``transactions.forms`` (same public API as the former ``forms.py`` m
 """
 
 from .batch_allocation import BatchAllocationForm, batch_allocation_remaining_qty
+from .coa import CoaForm, next_coa_report_no
 from .dpr import DprForm, dpr_format_total_time
 from .inward import InwardForm
 from .log_sheet import LogSheetForm
@@ -16,6 +17,8 @@ from .sales_order import SalesOrderForm
 __all__ = [
     'BatchAllocationForm',
     'batch_allocation_remaining_qty',
+    'CoaForm',
+    'next_coa_report_no',
     'DprForm',
     'InwardForm',
     'LogSheetForm',

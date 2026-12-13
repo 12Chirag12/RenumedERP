@@ -1,0 +1,352 @@
+{% extends base_template %}
+{% block title %}Certificate of Analysis (COA) — PharmaERP{% endblock %}
+
+{% block content %}
+<div class="cu-page coa-page" data-page-init="coa">
+
+  {{ coa_ajax_urls|json_script:"coaAjaxUrls" }}
+
+  <div class="cu-panel">
+    <div class="cu-card-header">
+      <div class="icon-wrap">
+        <i class="bi bi-file-earmark-medical"></i>
+      </div>
+      <div>
+        <h2>{% if edit_instance %}Edit Certificate of Analysis{% else %}Certificate of Analysis (COA){% endif %}</h2>
+        <p>Finished Product (FP), Raw Material (RM), and Packing Material (PM) analytical test reports</p>
+      </div>
+    </div>
+
+    <div class="cu-card-body">
+      {% include "includes/form_errors_alert.html" with form=form %}
+
+      <form method="post" action="{% url 'transactions:coa' %}" id="coaForm" autocomplete="off" novalidate>
+        {% csrf_token %}
+        {% if edit_instance %}<input type="hidden" name="edit_pk" value="{{ edit_instance.pk }}">{% endif %}
+        {{ form.batch_line_id }}
+        {{ form.inward_id }}
+        {{ form.inward_batch_id }}
+        {{ form.test_lines_json }}
+        {{ form.assay_lines_json }}
+
+        <!-- 1. COA Identity & Source Mapping -->
+        <div class="cu-section txn-section coa-section-block">
+          <h3 class="txn-section-title">1. COA Type, Report Identity &amp; Source Mapping</h3>
+          <div class="cu-section-fields">
+            <div class="cu-row-3-eq">
+              <div class="cu-field">
+                <label class="cu-label" for="coaType">COA Type <span class="req">*</span></label>
+                {{ form.coa_type }}
+                {% if form.coa_type.errors %}<span class="field-error">{{ form.coa_type.errors.0 }}</span>{% endif %}
+              </div>
+              <div class="cu-field">
+                <label class="cu-label" for="coaReportNo">Report / A.R. No. <span class="req">*</span></label>
+                {{ form.report_no }}
+                {% if form.report_no.errors %}<span class="field-error">{{ form.report_no.errors.0 }}</span>{% endif %}
+              </div>
+              <div class="cu-field">
+                <label class="cu-label" for="coaSpecRef" id="lblSpecRef">Specification / PMS No.</label>
+                {{ form.spec_ref }}
+                {% if form.spec_ref.errors %}<span class="field-error">{{ form.spec_ref.errors.0 }}</span>{% endif %}
+              </div>
+            </div>
+
+            <!-- FP Source Lookup -->
+            <div id="coaFpSourceWrap" class="coa-source-wrap">
+              <div class="cu-row-3-eq">
+                <div class="cu-field">
+                  <label class="cu-label" for="coaFpBatchLookup">Auto-fill from Allocated Batch</label>
+                  <select id="coaFpBatchLookup" class="cu-select searchable-dropdown">
+                    <option value="">— Select allocated batch (optional) —</option>
+                  </select>
+                </div>
+                <div class="cu-field">
+                  <label class="cu-label" for="coaCustomer">Customer / Party</label>
+                  {{ form.customer }}
+                  {% if form.customer.errors %}<span class="field-error">{{ form.customer.errors.0 }}</span>{% endif %}
+                </div>
+                <div class="cu-field">
+                  <label class="cu-label" for="coaProduct">Product Name (FP) <span class="req">*</span></label>
+                  {{ form.product }}
+                  {% if form.product.errors %}<span class="field-error">{{ form.product.errors.0 }}</span>{% endif %}
+                </div>
+              </div>
+            </div>
+
+            <!-- RM / PM Source Lookup -->
+            <div id="coaRmPmSourceWrap" class="coa-source-wrap" style="display: none;">
+              <div class="cu-row-3-eq">
+                <div class="cu-field">
+                  <label class="cu-label" for="coaInwBatchLookup">Auto-fill from Inward (GRN) Batch</label>
+                  <select id="coaInwBatchLookup" class="cu-select searchable-dropdown">
+                    <option value="">— Select GRN batch (optional) —</option>
+                  </select>
+                </div>
+                <div class="cu-field">
+                  <label class="cu-label" for="coaItem" id="lblItemName">Item Name (RM / PM) <span class="req">*</span></label>
+                  {{ form.item }}
+                  {% if form.item.errors %}<span class="field-error">{{ form.item.errors.0 }}</span>{% endif %}
+                </div>
+                <div class="cu-field">
+                  <label class="cu-label" for="coaSupplier">Supplier</label>
+                  {{ form.supplier }}
+                  {% if form.supplier.errors %}<span class="field-error">{{ form.supplier.errors.0 }}</span>{% endif %}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Batch, Dates & Quantity Details -->
+        <div class="cu-section txn-section coa-section-block">
+          <h3 class="txn-section-title">2. Batch, Dates &amp; Sample Details</h3>
+          <div class="cu-section-fields">
+            <div class="cu-row-4-eq">
+              <div class="cu-field">
+                <label class="cu-label" for="coaBatchNo">Batch No. <span class="req">*</span></label>
+                {{ form.batch_no }}
+                {% if form.batch_no.errors %}<span class="field-error">{{ form.batch_no.errors.0 }}</span>{% endif %}
+              </div>
+              <div class="cu-field coa-fp-only">
+                <label class="cu-label" for="coaBatchSize">Batch Size</label>
+                {{ form.batch_size }}
+              </div>
+              <div class="cu-field coa-rmpm-only" style="display: none;">
+                <label class="cu-label" for="coaQtyReceived">Quantity Recd.</label>
+                {{ form.qty_received }}
+              </div>
+              <div class="cu-field">
+                <label class="cu-label" for="coaMfgDt">Mfg. Date</label>
+                {{ form.mfg_dt }}
+              </div>
+              <div class="cu-field">
+                <label class="cu-label" for="coaExpDt">Exp. Date</label>
+                {{ form.exp_dt }}
+              </div>
+            </div>
+
+            <div class="cu-row-4-eq">
+              <div class="cu-field">
+                <label class="cu-label" for="coaReceiptDt" id="lblReceiptDt">Date of Receipt</label>
+                {{ form.receipt_dt }}
+                {% if form.receipt_dt.errors %}<span class="field-error">{{ form.receipt_dt.errors.0 }}</span>{% endif %}
+              </div>
+              <div class="cu-field">
+                <label class="cu-label" for="coaReportDt" id="lblReportDt">Date of Report <span class="req">*</span></label>
+                {{ form.report_dt }}
+                {% if form.report_dt.errors %}<span class="field-error">{{ form.report_dt.errors.0 }}</span>{% endif %}
+              </div>
+              <div class="cu-field">
+                <label class="cu-label" for="coaReleaseDt">Date of Release</label>
+                {{ form.release_dt }}
+              </div>
+              <div class="cu-field">
+                <label class="cu-label" for="coaSampledQty" id="lblSampledQty">Sampled Quantity</label>
+                {{ form.sampled_qty }}
+              </div>
+            </div>
+
+            <div class="cu-row-4-eq">
+              <div class="cu-field">
+                <label class="cu-label" for="coaManufacturer">Manufacturer</label>
+                {{ form.manufacturer }}
+              </div>
+              <div class="cu-field">
+                <label class="cu-label" for="coaLicenseNo">License Code</label>
+                {{ form.license_no }}
+              </div>
+              <div class="cu-field coa-pm-only" style="display: none;">
+                <label class="cu-label" for="coaSampledBy">Sampled By</label>
+                {{ form.sampled_by }}
+              </div>
+              <div class="cu-field coa-rm-only" style="display: none;">
+                <label class="cu-label" for="coaPtlRef">P.T.L. R. No. &amp; Date</label>
+                {{ form.ptl_ref }}
+              </div>
+            </div>
+
+            <div class="cu-row-4-eq coa-rmpm-only" style="display: none;">
+              <div class="cu-field">
+                <label class="cu-label" for="coaGrnNo">G.R.N. No.</label>
+                {{ form.grn_no }}
+              </div>
+              <div class="cu-field">
+                <label class="cu-label" for="coaGrnDt">G.R.N. Date</label>
+                {{ form.grn_dt }}
+              </div>
+              <div class="cu-field">
+                <label class="cu-label" for="coaChallanNo">Challan No.</label>
+                {{ form.challan_no }}
+              </div>
+              <div class="cu-field">
+                <label class="cu-label" for="coaChallanDt">Challan Date</label>
+                {{ form.challan_dt }}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. Test Applied Grid -->
+        <div class="prod-grid-wrap" style="margin-bottom: 12px;">
+          <div class="prod-grid-toolbar">
+            <span class="prod-grid-label"><i class="bi bi-clipboard2-check"></i> 3. Test Applied &amp; Specifications / Limits</span>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span style="font-size:11px;color:var(--text-mid);margin-right:2px;">Insert symbol (Result):</span>
+              <button type="button" class="btn-cancel coa-sym-btn" data-sym="°" title="Degree" style="padding:2px 8px;font-size:12px;min-width:28px;">°</button>
+              <button type="button" class="btn-cancel coa-sym-btn" data-sym="±" title="Plus/Minus" style="padding:2px 8px;font-size:12px;min-width:28px;">±</button>
+              <button type="button" class="btn-cancel coa-sym-btn" data-sym="≤" title="Less than or equal" style="padding:2px 8px;font-size:12px;min-width:28px;">≤</button>
+              <button type="button" class="btn-cancel coa-sym-btn" data-sym="≥" title="Greater than or equal" style="padding:2px 8px;font-size:12px;min-width:28px;">≥</button>
+              <button type="button" class="btn-cancel coa-sym-btn" data-sym="µ" title="Micro" style="padding:2px 8px;font-size:12px;min-width:28px;">µ</button>
+              <button type="button" class="btn-cancel coa-sym-btn" data-sym="°C" title="Degree Celsius" style="padding:2px 8px;font-size:12px;min-width:32px;">°C</button>
+              <button type="button" class="btn-add-row" id="coaAddTestRow" style="margin-left:6px;">
+                <i class="bi bi-plus-lg"></i> Add test
+              </button>
+            </div>
+          </div>
+          {% if form.test_lines_json.errors %}
+            <span class="field-error" style="margin:6px 12px;">{{ form.test_lines_json.errors.0 }}</span>
+          {% endif %}
+          <span class="field-error js-err" id="err-coaTestLines" style="margin:0 12px;"></span>
+
+          <div class="table-scroll-body">
+            <table id="coaTestTable">
+              <thead>
+                <tr>
+                  <th style="width: 72px;">Sr. No.</th>
+                  <th style="width: 28%;">Test <span class="req">*</span></th>
+                  <th style="width: 30%;">Result of Analysis</th>
+                  <th>Specifications / Limits</th>
+                  <th style="width: 64px; text-align: center;">Action</th>
+                </tr>
+              </thead>
+              <tbody id="coaTestBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 4. Assay Ingredients Sub-table (FP only) -->
+        <div class="prod-grid-wrap coa-fp-only" id="coaAssaySection" style="margin-bottom: 12px;">
+          <div class="prod-grid-toolbar">
+            <span class="prod-grid-label"><i class="bi bi-eyedropper"></i> 4. Assay — Active Ingredients (Finished Product)</span>
+            <button type="button" class="btn-add-row" id="coaAddAssayRow">
+              <i class="bi bi-plus-lg"></i> Add ingredient
+            </button>
+          </div>
+          <div class="table-scroll-body">
+            <table id="coaAssayTable">
+              <thead>
+                <tr>
+                  <th style="width: 28%;">Name of Ingredients / Tablet</th>
+                  <th style="width: 16%;">Labeled Amount / Tablet</th>
+                  <th style="width: 16%;">Observed Amount / Tablet</th>
+                  <th style="width: 16%;">% Of Labeled Amount</th>
+                  <th>Limit</th>
+                  <th style="width: 64px; text-align: center;">Action</th>
+                </tr>
+              </thead>
+              <tbody id="coaAssayBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 5. Opinion & Signatories -->
+        <div class="cu-section txn-section coa-section-block">
+          <h3 class="txn-section-title">5. Opinion &amp; Quality Control Signatories</h3>
+          <div class="cu-section-fields">
+            <div class="cu-row-2-eq">
+              <div class="cu-field">
+                <label class="cu-label" for="coaOpinion">Opinion / Compliance <span class="req">*</span></label>
+                {{ form.opinion }}
+                {% if form.opinion.errors %}<span class="field-error">{{ form.opinion.errors.0 }}</span>{% endif %}
+              </div>
+              <div class="cu-field">
+                <label class="cu-label" for="coaRemarks">Additional Remarks / Note</label>
+                {{ form.remarks }}
+              </div>
+            </div>
+
+            <div class="cu-row-4-eq">
+              <div class="cu-field">
+                <label class="cu-label" for="coaAnalysedBy">Analysed By (Q.C. Asst. Chemist)</label>
+                {{ form.analysed_by }}
+              </div>
+              <div class="cu-field coa-fp-only">
+                <label class="cu-label" for="coaReviewedBy">Review By (Q.C. Executive)</label>
+                {{ form.reviewed_by }}
+              </div>
+              <div class="cu-field">
+                <label class="cu-label" for="coaCheckedBy">Checked By (Q.C. In-Charge)</label>
+                {{ form.checked_by }}
+              </div>
+              <div class="cu-field">
+                <label class="cu-label" for="coaApprovedBy">Approved By (Q.A. Manager)</label>
+                {{ form.approved_by }}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cu-actions">
+          {% if edit_instance %}
+            <a href="{% url 'transactions:coa' %}" class="btn-cancel" id="coaClear" hx-boost="false">
+              <i class="bi bi-x"></i> Cancel
+            </a>
+            <a href="{% url 'transactions:coa_print' edit_instance.pk %}" class="btn-print-coa" target="_blank" rel="noopener">
+              <i class="bi bi-printer"></i> Print COA
+            </a>
+            <button type="submit" class="btn-save btn-save-main" id="coaSaveBtn">
+              <i class="bi bi-check2-circle"></i> Update
+            </button>
+          {% else %}
+            <button type="submit" class="btn-save btn-save-main" id="coaSaveBtn">
+              <i class="bi bi-check2-circle"></i> Save
+            </button>
+            <a href="{% url 'transactions:coa' %}" class="btn-cancel" id="coaClear" hx-boost="false">
+              <i class="bi bi-x"></i> Clear
+            </a>
+          {% endif %}
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Saved COA Records -->
+  <div class="table-card">
+    <div class="table-card-header" style="justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+      <div style="display: flex; align-items: center; gap: 8px;">
+        <i class="bi bi-list-ul"></i>
+        <h3>All Certificates of Analysis <span id="coaListCount" class="coa-count-badge"></span></h3>
+      </div>
+      <div class="coa-filter-bar">
+        <select id="coaFilterType" class="cu-select" style="width: 170px; height: 32px;">
+          <option value="">All Types (FP/RM/PM)</option>
+          <option value="FP">Finished Product (FP)</option>
+          <option value="RM">Raw Material (RM)</option>
+          <option value="PM">Packing Material (PM)</option>
+        </select>
+        <input type="text" id="coaFilterSearch" class="cu-input" placeholder="Search Report No / Batch / Product..." style="width: 240px; height: 32px;">
+      </div>
+    </div>
+    <div class="table-scroll-body">
+      <table>
+        <thead>
+          <tr>
+            <th class="col-idx">#</th>
+            <th>Report No.</th>
+            <th>Type</th>
+            <th>Date</th>
+            <th>Product / Item</th>
+            <th>Batch No.</th>
+            <th>Customer / Supplier</th>
+            <th>Opinion</th>
+            <th class="col-actions">Action</th>
+          </tr>
+        </thead>
+        <tbody id="coaListBody">
+          <tr><td colspan="9" class="empty-row">Loading…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

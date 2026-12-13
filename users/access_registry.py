@@ -108,6 +108,10 @@ ACCESS_SECTIONS = (
                 'sales_invoice_orders_ajax', 'sales_invoice_fg_batches_ajax',
                 'sales_invoice_order_detail_ajax', 'sales_invoice_order_products_ajax'],
                app_namespace='transactions'),
+            _m('transactions.coa', 'COA (Certificate of Analysis)', 'coa',
+               ['coa_delete', 'coa_print', 'coa_next_report_no_ajax',
+                'coa_subject_options_ajax', 'coa_subject_meta_ajax', 'coa_list_ajax'],
+               app_namespace='transactions'),
         ],
     },
     {

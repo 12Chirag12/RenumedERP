@@ -1,0 +1,374 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>COA — {{ coa.report_no }}</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Times New Roman", Times, serif;
+      color: #111;
+      margin: 0;
+      padding: 18px;
+      background: #f1f5f9;
+      font-size: 13px;
+    }
+    .print-toolbar {
+      max-width: 820px;
+      margin: 0 auto 12px auto;
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+    .btn-print {
+      background: #1e3a8a;
+      color: #fff;
+      border: none;
+      padding: 8px 18px;
+      border-radius: 6px;
+      font-family: system-ui, sans-serif;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .coa-sheet {
+      max-width: 820px;
+      margin: 0 auto;
+      background: #fff;
+      padding: 20px 24px;
+      border: 1.5px solid #111;
+    }
+    .coa-hdr {
+      display: flex;
+      align-items: center;
+      border: 1px solid #111;
+      padding: 8px 12px;
+      gap: 14px;
+    }
+    .coa-hdr img {
+      height: 52px;
+      width: auto;
+    }
+    .coa-hdr-text {
+      flex: 1;
+      text-align: center;
+    }
+    .coa-hdr-text h1 {
+      margin: 0;
+      font-size: 19px;
+      letter-spacing: 0.4px;
+    }
+    .coa-hdr-text p {
+      margin: 2px 0 0 0;
+      font-size: 12px;
+    }
+    .coa-title-block {
+      text-align: center;
+      padding: 8px 4px;
+      border-left: 1px solid #111;
+      border-right: 1px solid #111;
+      border-bottom: 1px solid #111;
+    }
+    .coa-title-block h2 {
+      margin: 0;
+      font-size: 15px;
+      text-transform: uppercase;
+    }
+    .coa-title-block p {
+      margin: 2px 0 0 0;
+      font-size: 12px;
+    }
+    table.coa-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 0;
+    }
+    table.coa-table th,
+    table.coa-table td {
+      border: 1px solid #111;
+      padding: 5px 8px;
+      vertical-align: middle;
+      text-align: left;
+    }
+    table.coa-table th {
+      font-weight: 700;
+      background: #f8fafc;
+    }
+    .text-center { text-align: center !important; }
+    .sub-heading {
+      text-align: center;
+      font-weight: 700;
+      padding: 6px 4px;
+      font-size: 13px;
+      border-left: 1px solid #111;
+      border-right: 1px solid #111;
+    }
+    .sub-heading small {
+      display: block;
+      font-size: 10.5px;
+      font-weight: 600;
+    }
+    .opinion-box {
+      padding: 8px 6px;
+      font-size: 12.5px;
+      border-left: 1px solid #111;
+      border-right: 1px solid #111;
+    }
+    .sign-table td {
+      text-align: center !important;
+      height: 44px;
+    }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .print-toolbar { display: none; }
+      .coa-sheet { border: none; max-width: 100%; padding: 6px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="print-toolbar">
+    <button class="btn-print" onclick="window.print()">Print / Save PDF</button>
+  </div>
+
+  <div class="coa-sheet">
+    <div class="coa-hdr">
+      <img src="{% static 'images/RPL_Logo.jpg' %}" alt="RPL Logo">
+      <div class="coa-hdr-text">
+        <h1>RENUMED PHARMACEUTICAL LABS</h1>
+        <p>15, Dewan &amp; Sons Udyog Nagar, Aliyali, Palghar (W), Dist: Thane, Pin: 401 404, M.S., India.</p>
+      </div>
+    </div>
+
+    <div class="coa-title-block">
+      <h2>
+        {% if coa.coa_type == 'FP' %}
+          CERTIFICATE OF ANALYSIS
+        {% elif coa.coa_type == 'RM' %}
+          CERTIFICATE OF ANALYSIS OF RAW MATERIAL
+        {% else %}
+          ANALYTICAL REPORT OF PACKING MATERIAL
+        {% endif %}
+      </h2>
+      <p>(Under the Drugs &amp; Cosmetics Act 1940 and the Rules thereunder.)</p>
+    </div>
+
+    <!-- Header Details Grid -->
+    <table class="coa-table">
+      {% if coa.coa_type == 'FP' %}
+        <tr>
+          <th style="width: 18%;">Product Name</th>
+          <td style="width: 34%;" class="text-center"><strong>{{ coa.product.prod_name|default:"—" }}</strong></td>
+          <th style="width: 18%;">Report No.</th>
+          <td style="width: 30%;">{{ coa.report_no }}</td>
+        </tr>
+        <tr>
+          <th>Batch No.</th>
+          <td>{{ coa.batch_no }}</td>
+          <th>Sampled Quantity</th>
+          <td>{{ coa.sampled_qty|default:"—" }}</td>
+        </tr>
+        <tr>
+          <th>Batch Size</th>
+          <td>{{ coa.batch_size|default:"—" }}</td>
+          <th>Date of Receipt</th>
+          <td>{{ coa.receipt_dt|date:"d/m/Y"|default:"—" }}</td>
+        </tr>
+        <tr>
+          <th>Mfg. Date</th>
+          <td>{{ coa.mfg_dt|default:"—" }}</td>
+          <th>Date of Report</th>
+          <td>{{ coa.report_dt|date:"d/m/Y" }}</td>
+        </tr>
+        <tr>
+          <th>Exp. Date</th>
+          <td>{{ coa.exp_dt|default:"—" }}</td>
+          <th>Date of Release</th>
+          <td>{{ coa.release_dt|date:"d/m/Y"|default:"—" }}</td>
+        </tr>
+        <tr>
+          <td colspan="4"><strong>Manufacturer:</strong> {{ coa.manufacturer|default:"RENUMED Pharmaceutical Labs" }}{% if coa.license_no %} / <strong>License Code NO.</strong> {{ coa.license_no }}{% endif %}</td>
+        </tr>
+      {% elif coa.coa_type == 'RM' %}
+        <tr>
+          <th style="width: 18%;">Name</th>
+          <td style="width: 34%;"><strong>{{ coa.item.item_name|default:"—" }}</strong></td>
+          <th style="width: 18%;">Report No.</th>
+          <td style="width: 30%;">{{ coa.report_no }}</td>
+        </tr>
+        <tr>
+          <th>Batch No.</th>
+          <td>{{ coa.batch_no }}</td>
+          <th>Date of Receipt</th>
+          <td>{{ coa.receipt_dt|date:"d/m/Y"|default:"—" }}</td>
+        </tr>
+        <tr>
+          <th>Quantity Recd.</th>
+          <td>{{ coa.qty_received|default:"—" }}</td>
+          <th>Date of Report</th>
+          <td>{{ coa.report_dt|date:"d/m/Y" }}</td>
+        </tr>
+        <tr>
+          <th>Mfg. Date</th>
+          <td>{{ coa.mfg_dt|default:"—" }}</td>
+          <th>Date of Release</th>
+          <td>{{ coa.release_dt|date:"d/m/Y"|default:"—" }}</td>
+        </tr>
+        <tr>
+          <th>Exp. Date</th>
+          <td>{{ coa.exp_dt|default:"—" }}</td>
+          <th>Challan No. &amp; Date</th>
+          <td>{{ coa.challan_no|default:"—" }}{% if coa.challan_dt %} ({{ coa.challan_dt|date:"d/m/Y" }}){% endif %}</td>
+        </tr>
+        <tr>
+          <th>Manufacturer</th>
+          <td>{{ coa.manufacturer|default:"—" }}</td>
+          <th>G.R.N. No. &amp; Date</th>
+          <td>{{ coa.grn_no|default:"—" }}{% if coa.grn_dt %} ({{ coa.grn_dt|date:"d/m/Y" }}){% endif %}</td>
+        </tr>
+        <tr>
+          <th>Supplier</th>
+          <td>{{ coa.supplier.supl_name|default:"—" }}</td>
+          <th>License</th>
+          <td>{{ coa.license_no|default:"—" }}</td>
+        </tr>
+        <tr>
+          <th>Qty. Sampled</th>
+          <td>{{ coa.sampled_qty|default:"—" }}</td>
+          <th>Party</th>
+          <td>{{ coa.customer.cust_name|default:"—" }}</td>
+        </tr>
+      {% else %}
+        <tr>
+          <th style="width: 18%;">Name of P.M.</th>
+          <td style="width: 34%;"><strong>{{ coa.item.item_name|default:"—" }}</strong></td>
+          <th style="width: 18%;">A.R. No.</th>
+          <td style="width: 30%;">{{ coa.report_no }}</td>
+        </tr>
+        <tr>
+          <th>Batch No.</th>
+          <td>{{ coa.batch_no }}</td>
+          <th>G.R.N. / Challan No.</th>
+          <td>{{ coa.grn_no|default:"—" }}{% if coa.challan_no %} / {{ coa.challan_no }}{% endif %}</td>
+        </tr>
+        <tr>
+          <th>Manufacturer</th>
+          <td>{{ coa.manufacturer|default:"—" }}</td>
+          <th>Date of Release</th>
+          <td>{{ coa.release_dt|date:"d/m/Y"|default:"—" }}</td>
+        </tr>
+        <tr>
+          <th>Supplier</th>
+          <td>{{ coa.supplier.supl_name|default:"—" }}</td>
+          <th>Date of Analysis</th>
+          <td>{{ coa.report_dt|date:"d/m/Y" }}</td>
+        </tr>
+        <tr>
+          <th>Qty. Received</th>
+          <td>{{ coa.qty_received|default:"—" }}</td>
+          <th>Mfg. / Exp. Date</th>
+          <td>{{ coa.mfg_dt|default:"—" }} / {{ coa.exp_dt|default:"—" }}</td>
+        </tr>
+        <tr>
+          <th>Party</th>
+          <td>{{ coa.customer.cust_name|default:"—" }}</td>
+          <th>Date of Sampling</th>
+          <td>{{ coa.receipt_dt|date:"d/m/Y"|default:"—" }}</td>
+        </tr>
+        <tr>
+          <th>Sampled By / Qty. Spl</th>
+          <td>{{ coa.sampled_by|default:"—" }} / {{ coa.sampled_qty|default:"—" }}</td>
+          <th>PMS No.</th>
+          <td>{{ coa.spec_ref|default:"—" }}</td>
+        </tr>
+      {% endif %}
+    </table>
+
+    <div class="sub-heading">
+      {% if coa.coa_type == 'PM' %}PROTOCOL OF TEST APPLIED{% else %}TEST APPLIED{% endif %}
+      {% if coa.spec_ref %}<small>{{ coa.spec_ref }}</small>{% endif %}
+    </div>
+
+    <table class="coa-table">
+      <thead>
+        <tr>
+          <th class="text-center" style="width: 55px;">Sr. No.</th>
+          <th style="width: 28%;">{% if coa.coa_type == 'PM' %}PROTOCOL OF TEST APPLIED{% else %}Test{% endif %}</th>
+          <th style="width: 32%;">{% if coa.coa_type == 'PM' %}RESULT OF ANALYSIS{% else %}Result{% endif %}</th>
+          <th>{% if coa.coa_type == 'PM' %}LIMITS{% else %}Specifications / Limit{% endif %}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in coa.test_lines.all %}
+        <tr>
+          <td class="text-center">{{ row.sr_no }}.</td>
+          <td><strong>{{ row.test_name }}</strong></td>
+          <td class="text-center">{{ row.result }}</td>
+          <td class="text-center">{{ row.specification }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    {% if coa.coa_type == 'FP' and coa.assay_lines.all %}
+    <table class="coa-table" style="margin-top: 8px;">
+      <thead>
+        <tr>
+          <th class="text-center">Name of Ingredients / Tablet</th>
+          <th class="text-center">Labeled Amount / Tablet</th>
+          <th class="text-center">Observed Amount / Tablet</th>
+          <th class="text-center">% Of Labeled Amount</th>
+          <th class="text-center">Limit</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for a in coa.assay_lines.all %}
+        <tr>
+          <td>{{ a.ingredient_name }}</td>
+          <td class="text-center">{{ a.labeled_amount }}</td>
+          <td class="text-center">{{ a.observed_amount }}</td>
+          <td class="text-center">{{ a.percent_labeled }}</td>
+          <td class="text-center">{{ a.limit }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+
+    {% if coa.ptl_ref %}
+    <div class="opinion-box"><strong>Note:</strong> {{ coa.ptl_ref }}</div>
+    {% endif %}
+
+    <div class="opinion-box">
+      <strong>Opinion:</strong>
+      The sample <strong>{% if coa.opinion == 'COMPLIES' %}COMPLIES (is of Standard Quality){% else %}DOES NOT COMPLY (is not of Standard Quality){% endif %}</strong>
+      as defined in the Drugs and Cosmetics Act 1940 and the Rules thereunder with respect to the above tests carried out.
+      {% if coa.remarks %}<br><strong>Remarks:</strong> {{ coa.remarks }}{% endif %}
+    </div>
+
+    <table class="coa-table sign-table">
+      <tr>
+        <th>Designation</th>
+        <th>Q.C. Assistant Chemist</th>
+        {% if coa.coa_type == 'FP' %}<th>Q.C. Executive</th>{% endif %}
+        <th>Q.C. In Charge</th>
+        <th>Q.A. Manager</th>
+      </tr>
+      <tr>
+        <th>Sign &amp; Date</th>
+        <td>{{ coa.analysed_by }}</td>
+        {% if coa.coa_type == 'FP' %}<td>{{ coa.reviewed_by }}</td>{% endif %}
+        <td>{{ coa.checked_by }}</td>
+        <td>{{ coa.approved_by }}</td>
+      </tr>
+      <tr>
+        <th></th>
+        <th>Analysed By</th>
+        {% if coa.coa_type == 'FP' %}<th>Review By</th>{% endif %}
+        <th>Checked By</th>
+        <th>Approved By</th>
+      </tr>
+    </table>
+  </div>
+</body>
+</html>

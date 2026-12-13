@@ -1,0 +1,112 @@
+/* Certificate of Analysis (COA) form & grid layout */
+.coa-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 24px;
+}
+
+.coa-section-block {
+  margin-bottom: 12px;
+}
+
+.coa-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.coa-section-head .txn-section-title {
+  margin: 0;
+}
+
+.coa-grid-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid #d5e2eb;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.coa-grid-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.coa-grid-table th {
+  background: #f1f6fa;
+  color: #1e3a5f;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: left;
+  padding: 7px 8px;
+  border-bottom: 1px solid #d5e2eb;
+}
+
+.coa-grid-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid #eef2f6;
+  vertical-align: middle;
+}
+
+.coa-grid-table .grid-input,
+.coa-grid-table .grid-select {
+  width: 100%;
+  height: 30px;
+  box-sizing: border-box;
+}
+
+.coa-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.coa-count-badge {
+  font-size: 12px;
+  font-weight: 600;
+  color: #4b6584;
+}
+
+.btn-print-coa {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: 6px;
+  background: #0f766e;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.btn-print-coa:hover {
+  background: #0d5e58;
+  color: #fff;
+}
+
+.coa-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.coa-badge--ok {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.coa-badge--bad {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.coa-badge--type {
+  background: #e0f2fe;
+  color: #075985;
+}

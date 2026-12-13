@@ -48,7 +48,10 @@ from masters.models import (
     MstPkgStyle,
     MstProd,
     MstProdCat,
+    MstProdItemTestDtl,
+    MstProdItemTestHed,
     MstSection,
+    MstTest,
 )
 from masters.views import delete_object
 
@@ -59,6 +62,8 @@ from .constants import GRN_CATEGORY_IDS
 from .forms import (
     BatchAllocationForm,
     batch_allocation_remaining_qty,
+    CoaForm,
+    next_coa_report_no,
     DprForm,
     InwardForm,
     LogSheetForm,
@@ -71,6 +76,9 @@ from .forms._constants import _SO_QTY_QUANTIZE
 from .forms.sales_invoice import refresh_order_line_sale_completed
 from .forms.shared_utils import _granulation_section_key, dpr_is_multi_batch_section
 from .models import (
+    COA_TYPE_FP,
+    COA_TYPE_PM,
+    COA_TYPE_RM,
     DPR_MACHINE_WORKING,
     LOGSHEET_LAYER_SLOT_FIRST,
     LOGSHEET_LAYER_SLOT_SECOND,
@@ -79,6 +87,9 @@ from .models import (
     LOGSHEET_SHIFT_NIGHT,
     TrnBatchDtl,
     TrnBatchHed,
+    TrnCoaAssayDtl,
+    TrnCoaHed,
+    TrnCoaTestDtl,
     TrnDpr,
     TrnDprInputBatch,
     TrnInwDtl1,
@@ -2523,6 +2534,339 @@ def rm_dispensing_bulk_import_view(request):
 @require_GET
 def rm_dispensing_template_download_view(request):
     return _download_template_file('RM_Dispensing_Import_Template.xlsx')
+
+
+# =============================================================================
+# CERTIFICATE OF ANALYSIS (COA) — FP / RM / PM
+# =============================================================================
+
+def _coa_ajax_urls():
+    return {
+        'nextReportNo': reverse('transactions:coa_next_report_no_ajax'),
+        'subjectOptions': reverse('transactions:coa_subject_options_ajax'),
+        'subjectMeta': reverse('transactions:coa_subject_meta_ajax'),
+        'listRows': reverse('transactions:coa_list_ajax'),
+    }
+
+
+def _get_coa_edit_instance(pk):
+    if not pk:
+        return None
+    try:
+        pk_int = int(pk)
+    except (TypeError, ValueError):
+        return None
+    return get_object_or_404(
+        TrnCoaHed.objects.select_related(
+            'customer', 'product', 'batch_line', 'inward', 'inward_batch', 'item', 'supplier', 'financial_year'
+        ).prefetch_related('test_lines', 'assay_lines'),
+        pk=pk_int,
+    )
+
+
+@login_required
+def coa_view(request):
+    edit_pk = request.GET.get('edit_pk') or request.POST.get('edit_pk')
+    instance = _get_coa_edit_instance(edit_pk) if edit_pk else None
+
+    if request.method == 'POST':
+        form = CoaForm(request.POST, instance=instance)
+        if form.is_valid():
+            try:
+                hed = form.save(user=request.user)
+            except ValidationError as exc:
+                if getattr(exc, 'error_dict', None):
+                    for field, errs in exc.error_dict.items():
+                        form.add_error(field if field in form.fields else None, errs)
+                else:
+                    form.add_error(None, exc)
+            else:
+                verb = 'updated' if instance else 'saved'
+                messages.success(request, f'COA "{hed.report_no}" {verb} successfully.')
+                return redirect('transactions:coa')
+    else:
+        if instance:
+            form = CoaForm(instance=instance)
+        else:
+            today = timezone.localdate()
+            fy = get_or_create_financial_year_for_date(today)
+            form = CoaForm(initial={
+                'coa_type': COA_TYPE_FP,
+                'report_dt': today,
+                'report_no': next_coa_report_no(COA_TYPE_FP, fy),
+                'manufacturer': 'RENUMED Pharmaceutical Labs',
+                'license_no': 'KD/2554-A',
+                'spec_ref': 'AS PER BP / I.H.S SPECIFICATION',
+            })
+
+    end_d = timezone.localdate()
+    start_d = end_d - timedelta(days=90)
+    return render(
+        request,
+        'transactions/coa_form.html',
+        {
+            'form': form,
+            'edit_instance': instance,
+            'coa_ajax_urls': _coa_ajax_urls(),
+            'grid_defaults': {'start': start_d.isoformat(), 'end': end_d.isoformat()},
+        },
+    )
+
+
+@login_required
+def coa_delete_view(request, pk):
+    obj = get_object_or_404(TrnCoaHed, pk=pk)
+    if request.method == 'POST':
+        label = obj.report_no
+        obj.delete()
+        messages.success(request, f'COA "{label}" deleted successfully.')
+    return redirect('transactions:coa')
+
+
+@login_required
+@require_GET
+def coa_print_view(request, pk):
+    coa = get_object_or_404(
+        TrnCoaHed.objects.select_related(
+            'customer', 'product', 'batch_line', 'inward', 'inward_batch', 'item', 'supplier', 'financial_year'
+        ).prefetch_related('test_lines', 'assay_lines'),
+        pk=pk,
+    )
+    return render(request, 'transactions/coa_print.html', {'coa': coa})
+
+
+@login_required
+@require_GET
+def coa_next_report_no_ajax(request):
+    coa_type = (request.GET.get('coa_type') or COA_TYPE_FP).strip().upper()
+    dt_raw = (request.GET.get('report_dt') or '').strip()
+    dt = parse_date(dt_raw) if dt_raw else timezone.localdate()
+    if not dt:
+        dt = timezone.localdate()
+    fy = get_or_create_financial_year_for_date(dt)
+    return JsonResponse({'report_no': next_coa_report_no(coa_type, fy)})
+
+
+@login_required
+@require_GET
+def coa_subject_options_ajax(request):
+    coa_type = (request.GET.get('coa_type') or COA_TYPE_FP).strip().upper()
+    pit_cat = MstProdItemTestHed.CAT_FG if coa_type == COA_TYPE_FP else coa_type
+    default_limitations = {}
+    for d in (
+        MstProdItemTestDtl.objects.filter(header__category=pit_cat)
+        .values('test_id', 'limitation')
+        .order_by('dtl_id')
+    ):
+        tid_s = str(d['test_id'])
+        if tid_s not in default_limitations and d['limitation']:
+            default_limitations[tid_s] = d['limitation']
+
+    if coa_type == COA_TYPE_FP:
+        tests_qs = MstTest.objects.filter(is_fg=True).order_by('test_name')
+        batches = []
+        for b in (
+            TrnBatchDtl.objects.select_related('batch', 'batch__customer', 'batch__product')
+            .order_by('-dtl_id')[:300]
+        ):
+            batches.append({
+                'batch_line_id': b.dtl_id,
+                'batch_no': b.batch_no,
+                'prod_id': b.batch.product_id,
+                'prod_name': b.batch.product.prod_name,
+                'cust_id': b.batch.customer_id,
+                'cust_name': b.batch.customer.cust_name,
+                'label': f'{b.batch_no} — {b.batch.product.prod_name} ({b.batch.customer.short_name or b.batch.customer.cust_name})',
+            })
+        return JsonResponse({
+            'coa_type': coa_type,
+            'batches': batches,
+            'tests': [{'test_id': t.test_id, 'test_name': t.test_name} for t in tests_qs],
+            'limitations_map': default_limitations,
+        })
+
+    # RM or PM
+    if coa_type == COA_TYPE_RM:
+        tests_qs = MstTest.objects.filter(is_rm=True).order_by('test_name')
+    else:
+        tests_qs = MstTest.objects.filter(is_pm=True).order_by('test_name')
+
+    inward_batches = []
+    for b in (
+        TrnInwDtl2.objects.select_related(
+            'inward', 'inward__supplier', 'inward__customer', 'inward__grn_category', 'item', 'item__uom'
+        )
+        .filter(inward__grn_category__prod_cat_id=coa_type)
+        .order_by('-dtl2_id')[:300]
+    ):
+        inward_batches.append({
+            'inward_batch_id': b.dtl2_id,
+            'inward_id': b.inward_id,
+            'grn_no': b.inward.grn_no,
+            'item_id': b.item_id,
+            'item_name': b.item.item_name,
+            'batch_no': b.batch_no,
+            'supl_name': b.inward.supplier.supl_name if b.inward.supplier else '',
+            'label': f'{b.inward.grn_no} | {b.batch_no} — {b.item.item_name}',
+        })
+
+    items = [
+        {'item_id': it.item_id, 'item_name': it.item_name}
+        for it in MstItem.objects.filter(item_category_id=coa_type).order_by('item_name')
+    ]
+    return JsonResponse({
+        'coa_type': coa_type,
+        'inward_batches': inward_batches,
+        'items': items,
+        'tests': [{'test_id': t.test_id, 'test_name': t.test_name} for t in tests_qs],
+        'limitations_map': default_limitations,
+    })
+
+
+@login_required
+@require_GET
+def coa_subject_meta_ajax(request):
+    coa_type = (request.GET.get('coa_type') or COA_TYPE_FP).strip().upper()
+    batch_line_id = request.GET.get('batch_line_id')
+    inward_batch_id = request.GET.get('inward_batch_id')
+    prod_id = request.GET.get('prod_id')
+    item_id = request.GET.get('item_id')
+
+    meta = {}
+    test_rows = []
+    assay_rows = []
+    limitations_map = {}
+
+    if coa_type == COA_TYPE_FP:
+        if batch_line_id:
+            b = TrnBatchDtl.objects.select_related(
+                'batch', 'batch__customer', 'batch__product', 'batch__product__uom'
+            ).filter(pk=batch_line_id).first()
+            if b:
+                prod_id = b.batch.product_id
+                uom_name = b.batch.product.uom.uom_name if b.batch.product and b.batch.product.uom else 'Tablets'
+                qty_n = int(b.batch_qty_n or 0)
+                meta = {
+                    'cust_id': b.batch.customer_id,
+                    'prod_id': b.batch.product_id,
+                    'batch_line_id': b.dtl_id,
+                    'batch_no': b.batch_no,
+                    'batch_size': f'{qty_n:,} {uom_name}',
+                    'mfg_dt': b.mfg_dt or '',
+                    'exp_dt': b.exp_dt or '',
+                    'manufacturer': 'RENUMED Pharmaceutical Labs',
+                    'license_no': 'KD/2554-A',
+                }
+        if prod_id:
+            hdr = MstProdItemTestHed.objects.filter(category=MstProdItemTestHed.CAT_FG, product_id=prod_id).first()
+            if hdr:
+                for idx, d in enumerate(
+                    MstProdItemTestDtl.objects.filter(header=hdr).select_related('test').order_by('dtl_id'), start=1
+                ):
+                    limitations_map[str(d.test_id)] = d.limitation
+                    test_rows.append({
+                        'sr_no': idx,
+                        'test_id': d.test_id,
+                        'test_name': d.test.test_name,
+                        'result': '',
+                        'specification': d.limitation,
+                    })
+            # Suggest assay active ingredients from BOM RM if available
+            cust_id_val = meta.get('cust_id')
+            bom_qs = MstBomRmHed.objects.filter(product_id=prod_id)
+            if cust_id_val:
+                bom_qs = bom_qs.filter(customer_id=cust_id_val)
+            bom = bom_qs.order_by('-spec_id').first()
+            if bom:
+                for b_it in MstBomRmDtl.objects.filter(spec=bom).select_related('item')[:6]:
+                    assay_rows.append({
+                        'ingredient_name': b_it.item.item_name,
+                        'labeled_amount': '',
+                        'observed_amount': '',
+                        'percent_labeled': '',
+                        'limit': '90.0% to 110.0%',
+                    })
+        return JsonResponse({'meta': meta, 'test_lines': test_rows, 'assay_lines': assay_rows, 'limitations_map': limitations_map})
+
+    # RM or PM
+    if inward_batch_id:
+        ib = TrnInwDtl2.objects.select_related(
+            'inward', 'inward__supplier', 'inward__customer', 'item', 'item__uom'
+        ).filter(pk=inward_batch_id).first()
+        if ib:
+            item_id = ib.item_id
+            uom_s = ib.item.uom.short_name if ib.item and ib.item.uom else ''
+            meta = {
+                'inward_id': ib.inward_id,
+                'inward_batch_id': ib.dtl2_id,
+                'item_id': ib.item_id,
+                'supl_id': ib.inward.supplier_id or '',
+                'cust_id': ib.inward.customer_id or '',
+                'batch_no': ib.batch_no,
+                'qty_received': f'{ib.batch_qty} {uom_s}'.strip(),
+                'mfg_dt': ib.mfg_dt.strftime('%d/%m/%Y') if ib.mfg_dt else '',
+                'exp_dt': ib.exp_dt.strftime('%d/%m/%Y') if ib.exp_dt else '',
+                'grn_no': ib.inward.grn_no or '',
+                'grn_dt': ib.inward.inward_dt.isoformat() if ib.inward.inward_dt else '',
+                'challan_no': ib.inward.inv_no or '',
+                'challan_dt': ib.inward.inv_dt.isoformat() if ib.inward.inv_dt else '',
+                'receipt_dt': ib.inward.inward_dt.isoformat() if ib.inward.inward_dt else '',
+            }
+    if item_id:
+        hdr = MstProdItemTestHed.objects.filter(category=coa_type, item_id=item_id).first()
+        if hdr:
+            for idx, d in enumerate(
+                MstProdItemTestDtl.objects.filter(header=hdr).select_related('test').order_by('dtl_id'), start=1
+            ):
+                limitations_map[str(d.test_id)] = d.limitation
+                test_rows.append({
+                    'sr_no': idx,
+                    'test_id': d.test_id,
+                    'test_name': d.test.test_name,
+                    'result': '',
+                    'specification': d.limitation,
+                })
+    return JsonResponse({'meta': meta, 'test_lines': test_rows, 'assay_lines': [], 'limitations_map': limitations_map})
+
+
+@login_required
+@require_GET
+def coa_list_ajax(request):
+    coa_type = (request.GET.get('coa_type') or '').strip().upper()
+    q = (request.GET.get('q') or '').strip()
+    qs = TrnCoaHed.objects.select_related('product', 'item', 'customer', 'supplier').order_by('-report_dt', '-coa_id')
+    if coa_type in (COA_TYPE_FP, COA_TYPE_RM, COA_TYPE_PM):
+        qs = qs.filter(coa_type=coa_type)
+    if q:
+        qs = qs.filter(
+            models.Q(report_no__icontains=q)
+            | models.Q(batch_no__icontains=q)
+            | models.Q(product__prod_name__icontains=q)
+            | models.Q(item__item_name__icontains=q)
+            | models.Q(grn_no__icontains=q)
+        )
+    rows = []
+    for c in qs[:150]:
+        rows.append({
+            'coa_id': c.coa_id,
+            'coa_type': c.coa_type,
+            'report_no': c.report_no,
+            'report_dt': c.report_dt.strftime('%d/%m/%Y') if c.report_dt else '',
+            'subject': c.subject_label,
+            'batch_no': c.batch_no,
+            'party_or_supplier': (
+                (c.customer.short_name or c.customer.cust_name)
+                if c.coa_type == COA_TYPE_FP and c.customer
+                else (c.supplier.supl_name if c.supplier else (c.customer.cust_name if c.customer else '—'))
+            ),
+            'opinion': 'Complies' if c.opinion == 'COMPLIES' else 'Does Not Comply',
+            'is_complies': c.opinion == 'COMPLIES',
+            'edit_url': f"{reverse('transactions:coa')}?edit_pk={c.coa_id}",
+            'print_url': reverse('transactions:coa_print', args=[c.coa_id]),
+            'delete_url': reverse('transactions:coa_delete', args=[c.coa_id]),
+        })
+    return JsonResponse({'rows': rows})
+
 
 
 
