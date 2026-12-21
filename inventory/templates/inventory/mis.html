@@ -1,0 +1,209 @@
+{% extends base_template %}
+{% load static %}
+{% block title %}MIS — Inventory — PharmaERP{% endblock %}
+
+{% block extra_css %}
+<style>
+  .mis-page .mis-toolbar-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .mis-page .mis-tabs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .mis-page .mis-tab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    width: auto !important;
+    padding: 7px 14px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    text-decoration: none;
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    color: #334155;
+    transition: all 0.16s ease;
+    white-space: nowrap;
+  }
+  .mis-page .mis-tab-btn:hover {
+    background: #e2e8f0;
+    color: #0f172a;
+  }
+  .mis-page .mis-tab-btn.is-active {
+    background: #0f4c5c;
+    border-color: #0f4c5c;
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(15, 76, 92, 0.22);
+  }
+  .mis-page .mis-export-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    width: auto !important;
+    flex: 0 0 auto !important;
+    padding: 7px 14px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    text-decoration: none;
+    background: #0d7a5f;
+    border: 1px solid #0d7a5f;
+    color: #ffffff;
+    white-space: nowrap;
+    box-shadow: 0 2px 6px rgba(13, 122, 95, 0.2);
+    transition: background 0.16s ease, transform 0.12s ease;
+  }
+  .mis-page .mis-export-btn:hover {
+    background: #09624c;
+    color: #ffffff;
+    transform: translateY(-1px);
+  }
+  .mis-page .table-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 16px;
+  }
+  .mis-page .mis-table-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .mis-page .record-filter-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-left: auto;
+    background: #f8fafc;
+    padding: 5px 8px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+  }
+  .mis-page .record-filter-search {
+    min-width: 210px;
+  }
+  .mis-page .record-filter-input {
+    height: 32px;
+    border-radius: 7px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    font-size: 12px;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .mis-page .record-filter-input:focus {
+    border-color: #0f4c5c;
+    box-shadow: 0 0 0 2px rgba(15, 76, 92, 0.14);
+  }
+  .mis-page .record-filter-column,
+  .mis-page .record-filter-value {
+    height: 32px;
+    border-radius: 7px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    font-size: 12px;
+    padding: 0 10px;
+    color: #1e293b;
+  }
+  .mis-page .record-filter-count {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: #e0f2fe;
+    color: #0369a1;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .mis-page .table-scroll-body {
+    max-height: calc(100vh - 290px);
+    min-height: 260px;
+    overflow: auto;
+  }
+  .mis-page .table-scroll-body thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: #f1f5f9;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="cu-page mis-page" data-page-init="inventory_mis">
+
+  <div class="cu-panel">
+    <div class="cu-card-header">
+      <div class="icon-wrap"><i class="bi bi-file-earmark-spreadsheet"></i></div>
+      <div>
+        <h2>Inventory MIS Reports</h2>
+        <p>Item Wise Stock Statement, GRN, RM Dispensing, and Logsheet MIS</p>
+      </div>
+    </div>
+
+    <div class="cu-card-body" style="padding-top:12px;padding-bottom:12px;">
+      <div class="mis-toolbar-row">
+        <div class="mis-tabs">
+          {% for key, label in mis_tabs %}
+          <a href="?tab={{ key }}" class="mis-tab-btn {% if active_tab == key %}is-active{% endif %}">
+            {{ label }}
+          </a>
+          {% endfor %}
+        </div>
+        <a href="{% url 'inventory:mis_export_excel' %}?tab={{ active_tab }}"
+           hx-boost="false" class="mis-export-btn" title="Download Excel (.xlsx)">
+          <i class="bi bi-file-earmark-excel"></i> Export Excel
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <div class="table-card">
+    <div class="table-card-header">
+      <div class="mis-table-title">
+        <i class="bi bi-table"></i>
+        <h3>
+          {% for key, label in mis_tabs %}{% if key == active_tab %}{{ label }}{% endif %}{% endfor %}
+          ({{ rows|length }} rows)
+        </h3>
+      </div>
+    </div>
+    <div class="table-scroll-body" id="misTableScroll">
+      <table id="misDataTable">
+        <thead>
+          <tr>
+            {% for h in headers %}
+            <th style="white-space:nowrap;">{{ h }}</th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+          <tr>
+            {% for cell in row %}
+            <td style="white-space:nowrap;">{{ cell }}</td>
+            {% endfor %}
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="{{ headers|length }}" class="empty-row">No records found.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+{% endblock %}

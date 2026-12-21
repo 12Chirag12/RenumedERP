@@ -46,4 +46,14 @@ urlpatterns = [
         views.stock_adjustment_inv_defaults_ajax,
         name='stock_adj_inv_defaults_ajax',
     ),
+    path(
+        'inventory/mis/',
+        views.mis_view,
+        name='mis',
+    ),
+    path(
+        'inventory/mis/export/',
+        views.mis_export_excel_view,
+        name='mis_export_excel',
+    ),
 ]

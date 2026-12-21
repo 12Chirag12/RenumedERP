@@ -244,7 +244,7 @@
         <tbody>
           {% for row in recent %}
           <tr>
-            <td>{{ row.customer.cust_name }}</td>
+            <td title="{{ row.customer.cust_name }}">{{ row.customer.short_name|default:row.customer.cust_name }}</td>
             <td>{{ row.order_line.order.cust_ord_id }}</td>
             <td>{{ row.order_line.product.prod_name }}</td>
             <td>{{ row.batch_abbr }}{{ row.batch_from }} – {{ row.batch_abbr }}{{ row.batch_to }}</td>

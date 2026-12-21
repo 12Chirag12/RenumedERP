@@ -314,7 +314,7 @@ def inventory_stock_view(request):
                 elif r.item_id and (r.item.issue_uom or r.item.uom):
                     uom_name = (r.item.issue_uom or r.item.uom).short_name
                 rows_export.append({
-                    'customer': r.customer.cust_name,
+                    'customer': r.customer.short_name or r.customer.cust_name,
                     'category': r.item_category.prod_cat_id if r.item_category else '',
                     'sku': r.product.prod_name if r.product_id else r.item.item_name,
                     'sku_kind': 'FG' if r.product_id else 'RM/PM',
@@ -667,7 +667,7 @@ def inventory_stock_lifecycle_ajax(request):
 
         payload = {
             'inv_id': hed_row.stock_lnkno,
-            'customer_name': hed_row.customer.cust_name,
+            'customer_name': hed_row.customer.short_name or hed_row.customer.cust_name,
             'sku_name': sku_name,
             'sku_kind': 'product' if hed_row.product_id else 'item',
             'batch_no': hed_row.batch_no or '—',
@@ -1024,3 +1024,93 @@ def stock_adjustment_view(request):
             'recent': recent,
         },
     )
+
+
+def _parse_mis_filters(request):
+    from datetime import datetime as _dt
+
+    tab = (request.GET.get('tab') or 'stock_statement').strip()
+    if tab not in ('stock_statement', 'grn', 'rm_dispensing', 'logsheet'):
+        tab = 'stock_statement'
+    try:
+        cust_id = int(request.GET.get('customer_id') or 0) or None
+    except (TypeError, ValueError):
+        cust_id = None
+    try:
+        item_id = int(request.GET.get('item_id') or 0) or None
+    except (TypeError, ValueError):
+        item_id = None
+
+    def _pdate(k):
+        raw = (request.GET.get(k) or '').strip()
+        if not raw:
+            return None
+        try:
+            return _dt.strptime(raw, '%Y-%m-%d').date()
+        except ValueError:
+            return None
+
+    return tab, cust_id, item_id, _pdate('from_dt'), _pdate('to_dt')
+
+
+def _run_mis_report(tab, cust_id, item_id, from_dt, to_dt):
+    from .mis_service import (
+        build_grn_report,
+        build_logsheet_report,
+        build_rm_dispensing_report,
+        build_stock_statement_report,
+    )
+
+    if tab == 'grn':
+        return build_grn_report(customer_id=cust_id, from_dt=from_dt, to_dt=to_dt)
+    if tab == 'rm_dispensing':
+        return build_rm_dispensing_report(
+            customer_id=cust_id, item_id=item_id, from_dt=from_dt, to_dt=to_dt,
+        )
+    if tab == 'logsheet':
+        return build_logsheet_report(customer_id=cust_id, from_dt=from_dt, to_dt=to_dt)
+    return build_stock_statement_report(
+        customer_id=cust_id, item_id=item_id, from_dt=from_dt, to_dt=to_dt,
+    )
+
+
+@login_required
+def mis_view(request):
+    from masters.models import MstItem
+    from .mis_service import MIS_TABS
+
+    tab, cust_id, item_id, from_dt, to_dt = _parse_mis_filters(request)
+    headers, rows = _run_mis_report(tab, cust_id, item_id, from_dt, to_dt)
+    return render(
+        request,
+        'inventory/mis.html',
+        {
+            'mis_tabs': MIS_TABS,
+            'active_tab': tab,
+            'headers': headers,
+            'rows': rows,
+            'customers': MstCust.objects.order_by('cust_name'),
+            'items': MstItem.objects.filter(item_category_id__in=['RM', 'PM']).order_by('item_name'),
+            'sel_customer_id': cust_id,
+            'sel_item_id': item_id,
+            'from_dt': from_dt.isoformat() if from_dt else '',
+            'to_dt': to_dt.isoformat() if to_dt else '',
+        },
+    )
+
+
+@login_required
+def mis_export_excel_view(request):
+    from django.http import HttpResponse
+    from .mis_service import MIS_TABS, export_mis_to_xlsx_bytes
+
+    tab, cust_id, item_id, from_dt, to_dt = _parse_mis_filters(request)
+    headers, rows = _run_mis_report(tab, cust_id, item_id, from_dt, to_dt)
+    title = dict(MIS_TABS).get(tab, tab)
+    xlsx_bytes = export_mis_to_xlsx_bytes(title, headers, rows)
+    resp = HttpResponse(
+        xlsx_bytes,
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
+    resp['Content-Disposition'] = f'attachment; filename="MIS_{tab}.xlsx"'
+    return resp

@@ -393,3 +393,24 @@ class InventoryStockLifecycleAjaxTests(TestCase):
         self.assertEqual(data['computed_balance'], '28.500')
         self.assertEqual(data['ledger_qty'], '28.500')
 
+
+class InventoryMisTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        from django.contrib.auth.models import User
+        cls.user = User.objects.create_user(username='mis_tester', password='pw', is_superuser=True)
+
+    def test_mis_tabs_and_export(self):
+        from django.urls import reverse
+
+        self.client.force_login(self.user)
+        for tab in ('stock_statement', 'grn', 'rm_dispensing', 'logsheet'):
+            resp = self.client.get(reverse('inventory:mis'), {'tab': tab})
+            self.assertEqual(resp.status_code, 200)
+            exp = self.client.get(reverse('inventory:mis_export_excel'), {'tab': tab})
+            self.assertEqual(exp.status_code, 200)
+            self.assertEqual(
+                exp['Content-Type'],
+                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            )
+

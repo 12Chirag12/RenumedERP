@@ -601,7 +601,7 @@ class InwardAndSalesOrderCustomerShortNameTests(TestCase):
 
     def test_inward_table_displays_customer_short_name(self):
         from django.urls import reverse
-        resp = self.client.get(reverse('transactions:inward'))
+        resp = self.client.get(reverse('transactions:inward') + '?show_all=1')
         self.assertEqual(resp.status_code, 200)
         content = resp.content.decode('utf-8')
         # Check that the customer column in the inward table displays short_name with tooltip
@@ -610,7 +610,7 @@ class InwardAndSalesOrderCustomerShortNameTests(TestCase):
 
     def test_sales_order_table_displays_customer_short_name(self):
         from django.urls import reverse
-        resp = self.client.get(reverse('transactions:sales_order'))
+        resp = self.client.get(reverse('transactions:sales_order') + '?show_all=1')
         self.assertEqual(resp.status_code, 200)
         content = resp.content.decode('utf-8')
         # Check that the customer column in the sales order table displays short_name with tooltip

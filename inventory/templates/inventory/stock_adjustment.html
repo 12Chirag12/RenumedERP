@@ -42,7 +42,7 @@
             <select id="stkAdjCustomer" class="cu-select searchable-dropdown" required>
               <option value="">— Select —</option>
               {% for c in customers %}
-                <option value="{{ c.pk }}">{{ c.cust_name }}</option>
+                <option value="{{ c.pk }}">{{ c.short_name|default:c.cust_name }}</option>
               {% endfor %}
             </select>
           </div>
@@ -140,7 +140,7 @@
           {% for row in recent %}
           <tr>
             <td>{{ row.stk_adj_dt|date:"d-m-Y" }}</td>
-            <td>{{ row.customer.cust_name }}</td>
+            <td title="{{ row.customer.cust_name }}">{{ row.customer.short_name|default:row.customer.cust_name }}</td>
             <td>{{ row.stk_adj_type }}</td>
             <td>{{ row.item_type.item_type_name }}</td>
             <td>{{ row.remarks|default:"—" }}</td>

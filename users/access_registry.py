@@ -138,6 +138,8 @@ ACCESS_SECTIONS = (
                ['stock_adj_masters_ajax', 'stock_adj_sku_meta_ajax',
                 'stock_adj_inv_defaults_ajax'],
                app_namespace='inventory'),
+            _m('inventory.mis', 'MIS', 'mis', ['mis_export_excel'],
+               app_namespace='inventory'),
         ],
     },
     {

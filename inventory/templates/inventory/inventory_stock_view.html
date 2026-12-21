@@ -43,7 +43,7 @@
             <select name="customer" id="id_inv_stk_customer" class="cu-select searchable-dropdown">
               <option value="">— All customers —</option>
               {% for c in customers %}
-                <option value="{{ c.pk }}" {% if sel_customer_id is not None and c.pk == sel_customer_id %}selected{% endif %}>{{ c.cust_name }}</option>
+                <option value="{{ c.pk }}" {% if sel_customer_id is not None and c.pk == sel_customer_id %}selected{% endif %}>{{ c.short_name|default:c.cust_name }}</option>
               {% endfor %}
             </select>
           </div>
@@ -171,7 +171,7 @@
             <tbody>
               {% for row in page_obj %}
                 <tr>
-                  <td>{{ row.customer.cust_name }}</td>
+                  <td title="{{ row.customer.cust_name }}">{{ row.customer.short_name|default:row.customer.cust_name }}</td>
                   <td><span class="inv-stk-muted">{{ row.item_category.prod_cat_id }}</span></td>
                   <td class="inv-stk-sku">
                     {% if row.product_id %}

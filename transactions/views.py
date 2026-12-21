@@ -1984,7 +1984,7 @@ def dpr_list_ajax(request):
             'machine': r.machine.machine_name if r.machine else '',
             'shift': r.shift_id,
             'working': r.machine_working,
-            'customer': r.customer.cust_name if r.customer else '—',
+            'customer': (r.customer.short_name or r.customer.cust_name) if r.customer else '—',
             'product': r.product.prod_name if r.product else '—',
             'batch_no': batch_no,
             'qty_nos': qty_cell,
@@ -2857,7 +2857,7 @@ def coa_list_ajax(request):
             'party_or_supplier': (
                 (c.customer.short_name or c.customer.cust_name)
                 if c.coa_type == COA_TYPE_FP and c.customer
-                else (c.supplier.supl_name if c.supplier else (c.customer.cust_name if c.customer else '—'))
+                else (c.supplier.supl_name if c.supplier else ((c.customer.short_name or c.customer.cust_name) if c.customer else '—'))
             ),
             'opinion': 'Complies' if c.opinion == 'COMPLIES' else 'Does Not Comply',
             'is_complies': c.opinion == 'COMPLIES',
