@@ -400,7 +400,7 @@ class InventoryMisTests(TestCase):
         from datetime import time
         from django.contrib.auth.models import User
         from masters.models import (
-            FinancialYear, MstBomRmHed, MstCust, MstItem, MstItemType,
+            FinancialYear, MstBomRmHed, MstCust, MstDepartment, MstItem, MstItemType,
             MstMachine, MstPdnStage, MstPkgStyle, MstProd, MstProdCat, MstSection,
             MstState, MstSupplier, MstUom,
         )
@@ -505,7 +505,8 @@ class InventoryMisTests(TestCase):
             batch=bh, batch_no='PR-001', batch_qty_l=Decimal('1.00000'),
             batch_qty_n=100000, mfg_dt='SEP-2026', exp_dt='AUG-2029',
         )
-        sec_gran = MstSection.objects.create(section_name='Granulation-1')
+        dept = MstDepartment.objects.create(dept_name='Production')
+        sec_gran = MstSection.objects.create(section_name='Granulation-1', department=dept)
         mc_gran = MstMachine.objects.create(machine_name='RMG-100', section=sec_gran)
         ls = TrnLogSheet.objects.create(
             section=sec_gran, gran_dt=date(2026, 9, 10), customer=c_aura,
@@ -561,18 +562,23 @@ class InventoryMisTests(TestCase):
         inw_rows_ss = [r for r in ss_rows if 'GRN' in r[3] or r[3].startswith('RM-')]
         self.assertTrue(any('01-08-2026 / 31-07-2029' == r[6] for r in inw_rows_ss))
         # On 09-09-2026 AURA has 3 rows -> AURA appears once, then 2 blanks
-        aura_0909 = [r for r in ss_rows if r[1] == '09-09-2026' and r[10] in ('Paracetamol IP', 'Talcum IP') and r[3].startswith('RM-00001') or r[3].startswith('RM-00003')]
+        aura_0909 = [
+            r for r in ss_rows
+            if r[1] == '09-09-2026'
+            and r[10] in ('Paracetamol IP', 'Talcum IP')
+            and (r[3].startswith('RM-00001') or r[3].startswith('RM-00003'))
+        ]
         self.assertEqual([r[0] for r in aura_0909], ['AURA', '', ''])
 
         # 2. GRN Report: GSTIN populated, AURA grouped consecutively on same date, sample qty not double-deducted, DD-MM-YYYY dates
         grn_headers, grn_rows = build_grn_report()
         self.assertEqual(len(grn_rows), 4)
         self.assertEqual([r[0] for r in grn_rows], ['AURA', '', '', 'RPL'])
-        self.assertEqual(grn_rows[0][2], '24AAACV1234F1Z5')
-        self.assertEqual(grn_rows[0][20], '01-08-2026')
-        self.assertEqual(grn_rows[0][21], '31-07-2029')
-        # Sample qty 0.200 taken once from first batch, 0 from second batch
-        self.assertEqual((grn_rows[0][32], grn_rows[1][32]), ('0.200', '0.000'))
+        self.assertEqual(grn_rows[1][2], '24AAACV1234F1Z5')
+        self.assertEqual(grn_rows[1][20], '01-08-2026')
+        self.assertEqual(grn_rows[1][21], '31-07-2029')
+        # Sample qty 0.200 taken once from first batch of Paracetamol IP, 0 from second batch
+        self.assertEqual((grn_rows[1][32], grn_rows[2][32]), ('0.200', '0.000'))
 
         # Verify Excel keeps HSN/Invoice/Batch as text (no comma separators)
         exp_grn = self.client.get(reverse('inventory:mis_export_excel'), {'tab': 'grn'})
@@ -580,8 +586,8 @@ class InventoryMisTests(TestCase):
         ws = wb.active
         hsn_col = grn_headers.index('HSN/SAC Code') + 1
         inv_col = grn_headers.index('Invoice No.') + 1
-        self.assertEqual(ws.cell(row=3, column=hsn_col).value, '29242990')
-        self.assertEqual(ws.cell(row=3, column=inv_col).value, '10354')
+        self.assertEqual(ws.cell(row=4, column=hsn_col).value, '29242990')
+        self.assertEqual(ws.cell(row=4, column=inv_col).value, '10354')
 
         # 3. RM Dispensing: uses actual TrnlssHed.lot_no (2) and customer short_name
         _, disp_rows = build_rm_dispensing_report()
