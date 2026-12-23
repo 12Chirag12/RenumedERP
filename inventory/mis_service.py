@@ -145,7 +145,7 @@ def build_stock_statement_report(
             for b in batches:
                 qty = Decimal(str(b.batch_qty or 0))
                 make = f'{supl} / {b.brand_name}' if b.brand_name else supl
-                mfg_exp = f'{b.mfg_dt or "—"} / {b.exp_dt or "—"}'
+                mfg_exp = f'{_fmt_dt(b.mfg_dt)} / {_fmt_dt(b.exp_dt)}'
                 row = [
                     lf, _fmt_dt(dt), inv_str, grn_str, make, b.batch_no or '—', mfg_exp,
                     _fmt_qty(qty), b.arn_no or '—', '—', d1.item.item_name,
@@ -266,7 +266,13 @@ def build_grn_report(
         'inward__grn_category',
         'inward__transporter',
         'item__uom',
-    ).prefetch_related('batch_lines').order_by('-inward__inward_dt', '-inward_id', 'dtl1_id')
+    ).prefetch_related('batch_lines').order_by(
+        '-inward__inward_dt',
+        'inward__customer__short_name',
+        'inward__customer__cust_name',
+        '-inward_id',
+        'dtl1_id',
+    )
     if customer_id:
         qs = qs.filter(inward__customer_id=customer_id)
     if from_dt:
@@ -279,11 +285,11 @@ def build_grn_report(
     for d1 in qs[:500]:
         h = d1.inward
         it = d1.item
-        smp = Decimal(str(it.sample_qty or 0))
+        remaining_smp = Decimal(str(it.sample_qty or 0))
         rate = Decimal(str(d1.rate or 0))
         unit = it.uom.short_name if it.uom_id else '—'
         supl_name = h.supplier.supl_name if h.supplier_id else '—'
-        supl_gst = getattr(h.supplier, 'gstin', '') or '—'
+        supl_gst = getattr(h.supplier, 'gst_no', '') or '—'
         trans = h.transporter.transport_name if h.transporter_id else '—'
         cust_lbl = h.customer.short_name or h.customer.cust_name
         grn_dt_lbl = _fmt_dt(h.inward_dt)
@@ -291,7 +297,9 @@ def build_grn_report(
         if batches:
             for b in batches:
                 rec = Decimal(str(b.batch_qty or 0))
-                acc = max(Decimal('0'), rec - smp)
+                batch_smp = min(remaining_smp, rec)
+                remaining_smp -= batch_smp
+                acc = max(Decimal('0'), rec - batch_smp)
                 amt = rec * rate
                 key = (cust_lbl, grn_dt_lbl)
                 disp_cust = '' if prev_cust_date == key else cust_lbl
@@ -304,14 +312,15 @@ def build_grn_report(
                     trans, h.vehicle_no or '—', h.register_no or '—',
                     str(it.item_id), it.hsn_code or '—', it.item_name,
                     b.brand_name or '—', b.batch_no or '—', unit,
-                    b.mfg_dt or '—', b.exp_dt or '—', '—', '—', b.arn_no or '—', '—',
+                    _fmt_dt(b.mfg_dt), _fmt_dt(b.exp_dt), '—', '—', b.arn_no or '—', '—',
                     '—', b.pack_style or d1.pkg_style or '—', '—',
-                    _fmt_qty(rec), '—', _fmt_qty(acc), _fmt_qty(smp),
+                    _fmt_qty(rec), '—', _fmt_qty(acc), _fmt_qty(batch_smp),
                     _fmt_money(rate), '—', '—', _fmt_money(amt),
                 ])
         else:
             rec = Decimal(str(d1.quantity or 0))
-            acc = max(Decimal('0'), rec - smp)
+            line_smp = min(remaining_smp, rec)
+            acc = max(Decimal('0'), rec - line_smp)
             amt = rec * rate
             key = (cust_lbl, grn_dt_lbl)
             disp_cust = '' if prev_cust_date == key else cust_lbl
@@ -326,7 +335,7 @@ def build_grn_report(
                 '—', '—', unit,
                 '—', '—', '—', '—', '—', '—',
                 '—', d1.pkg_style or '—', '—',
-                _fmt_qty(rec), '—', _fmt_qty(acc), _fmt_qty(smp),
+                _fmt_qty(rec), '—', _fmt_qty(acc), _fmt_qty(line_smp),
                 _fmt_money(rate), '—', '—', _fmt_money(amt),
             ])
     return headers, out_rows
@@ -382,7 +391,7 @@ def build_rm_dispensing_report(
         out_rows.append([
             _fmt_dt(ln.issue_date or h.dispensing_dt),
             ln.item.item_name,
-            str(h.specification.no_of_lots if h.specification_id else 0),
+            str(h.lot_no or (h.specification.no_of_lots if h.specification_id else 0)),
             _fmt_qty(ln.qty_per_lakh),
             _fmt_qty(qty),
             h.customer.short_name or h.customer.cust_name,
@@ -440,13 +449,20 @@ def build_logsheet_report(
 
     logs = list(qs[:400])
     ls_ids = [ls.pk for ls in logs]
+    ls_id_set = set(ls_ids)
     dpr_by_ls: dict[int, list] = {}
     if ls_ids:
         for d in TrnDpr.objects.filter(
             Q(log_sheet_id__in=ls_ids) | Q(input_batches__log_sheet_id__in=ls_ids)
-        ).select_related('section', 'machine').distinct():
-            if d.log_sheet_id:
-                dpr_by_ls.setdefault(d.log_sheet_id, []).append(d)
+        ).select_related('section', 'machine').prefetch_related('input_batches').distinct():
+            linked_ids = set()
+            if d.log_sheet_id and d.log_sheet_id in ls_id_set:
+                linked_ids.add(d.log_sheet_id)
+            for ib in d.input_batches.all():
+                if ib.log_sheet_id in ls_id_set:
+                    linked_ids.add(ib.log_sheet_id)
+            for ls_id in linked_ids:
+                dpr_by_ls.setdefault(ls_id, []).append(d)
 
     out_rows: list[list[str]] = []
     for idx, ls in enumerate(logs, start=1):
@@ -527,6 +543,8 @@ def export_mis_to_xlsx_bytes(title: str, headers: list[str], rows: list[list[str
     zebra_fill = PatternFill(start_color='F8FAFC', end_color='F8FAFC', fill_type='solid')
     body_font = Font(name='Calibri', size=10.5, color='0F172A')
     num_re = re.compile(r'^-?\d+(?:\.\d+)?$')
+    numeric_col_re = re.compile(r'(?:qty|quantity|rate|amount|tax|size|lots|packs|balance|in\.no)', re.IGNORECASE)
+    is_numeric_col = [bool(numeric_col_re.search(str(h))) for h in headers]
 
     # Data rows starting at Row 3
     col_widths = [len(str(h)) for h in headers]
@@ -537,7 +555,12 @@ def export_mis_to_xlsx_bytes(title: str, headers: list[str], rows: list[list[str
             s = '' if val is None else str(val)
             if len(s) > col_widths[c_idx]:
                 col_widths[c_idx] = len(s)
-            if num_re.match(s) and not (len(s) > 1 and s.startswith('0') and '.' not in s):
+            if (
+                c_idx < len(is_numeric_col)
+                and is_numeric_col[c_idx]
+                and num_re.match(s)
+                and not (len(s) > 1 and s.startswith('0') and '.' not in s)
+            ):
                 if '.' in s:
                     out_row.append(float(s))
                     dec_len = len(s.split('.', 1)[1])
@@ -564,7 +587,8 @@ def export_mis_to_xlsx_bytes(title: str, headers: list[str], rows: list[list[str
             elif out_row[c_idx] == '—':
                 cell.alignment = Alignment(horizontal='center', vertical='center')
             else:
-                cell.alignment = Alignment(horizontal='left', vertical='center')
+                wrap = isinstance(out_row[c_idx], str) and len(out_row[c_idx]) > 42
+                cell.alignment = Alignment(horizontal='left', vertical='center', wrap_text=wrap)
 
     # Auto-fit column widths with generous padding so no text or header is clipped
     for c_idx, w in enumerate(col_widths, start=1):

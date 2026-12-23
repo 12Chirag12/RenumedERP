@@ -397,11 +397,153 @@ class InventoryStockLifecycleAjaxTests(TestCase):
 class InventoryMisTests(TestCase):
     @classmethod
     def setUpTestData(cls):
+        from datetime import time
         from django.contrib.auth.models import User
+        from masters.models import (
+            FinancialYear, MstBomRmHed, MstCust, MstItem, MstItemType,
+            MstMachine, MstPdnStage, MstPkgStyle, MstProd, MstProdCat, MstSection,
+            MstState, MstSupplier, MstUom,
+        )
+        from transactions.constants import GST_TYPE_CGST_SGST
+        from transactions.models import (
+            TrnBatchDtl, TrnBatchHed, TrnDpr, TrnDprInputBatch, TrnInwDtl1,
+            TrnInwDtl2, TrnInwHed, TrnLogSheet, TrnSlsOrdDtl1, TrnSlsOrdHed,
+            TrnlssDtl, TrnlssHed,
+        )
+
         cls.user = User.objects.create_user(username='mis_tester', password='pw', is_superuser=True)
+        FinancialYear.objects.create(
+            fy_start_year=2026, fy_end_year=2027, fy_display='2026-27',
+            start_date=date(2026, 4, 1), end_date=date(2027, 3, 31),
+            is_current=True, is_open=True,
+        )
+        st = MstState.objects.create(state_name='Gujarat', gst_code='24')
+        c_aura = MstCust.objects.create(cust_name='Aura Remedies', short_name='AURA', address='Addr', state=st)
+        c_rpl = MstCust.objects.create(cust_name='Renumed Labs', short_name='RPL', address='Addr', state=st)
+        supl = MstSupplier.objects.create(
+            supl_name='Vrushika Pharma Chem', short_name='VRUN', address='Addr',
+            state=st, pin_code='380001', gst_no='24AAACV1234F1Z5',
+        )
+        cat_rm = MstProdCat.objects.create(prod_cat_id='RM', prod_cat_name='Raw Material')
+        cat_fg = MstProdCat.objects.create(prod_cat_id='FG', prod_cat_name='Finished Goods')
+        uom = MstUom.objects.create(uom_name='Kilogram', short_name='kg')
+        itype = MstItemType.objects.create(item_category=cat_rm, item_type_name='API')
+        it1 = MstItem.objects.create(
+            item_name='Paracetamol IP', item_category=cat_rm, item_type=itype,
+            uom=uom, hsn_code='29242990', sample_qty=Decimal('0.200'),
+        )
+        it2 = MstItem.objects.create(
+            item_name='Talcum IP', item_category=cat_rm, item_type=itype,
+            uom=uom, hsn_code='25262000', sample_qty=Decimal('0.000'),
+        )
+
+        # Interleaved inwards on the same date: AURA -> RPL -> AURA
+        inw1 = TrnInwHed.objects.create(
+            inward_dt=date(2026, 9, 9), customer=c_aura, register_no='R-00001',
+            grn_category=cat_rm, grn_no='RM-00001', supplier=supl,
+            inv_no='10354', inv_dt=date(2026, 9, 9),
+        )
+        d1_1 = TrnInwDtl1.objects.create(
+            inward=inw1, item=it1, pkg_style='25 kg Drum',
+            quantity=Decimal('50.000'), uom=uom, rate=Decimal('210.00'),
+        )
+        TrnInwDtl2.objects.create(
+            inward=inw1, inward_dtl1=d1_1, item=it1, batch_no='B001',
+            arn_no='AR-01', brand_name='Granules', pack_style='25 kg Drum',
+            mfg_dt=date(2026, 8, 1), exp_dt=date(2029, 7, 31), batch_qty=Decimal('25.000'),
+        )
+        TrnInwDtl2.objects.create(
+            inward=inw1, inward_dtl1=d1_1, item=it1, batch_no='B002',
+            arn_no='AR-02', brand_name='Granules', pack_style='25 kg Drum',
+            mfg_dt=date(2026, 8, 1), exp_dt=date(2029, 7, 31), batch_qty=Decimal('25.000'),
+        )
+
+        inw2 = TrnInwHed.objects.create(
+            inward_dt=date(2026, 9, 9), customer=c_rpl, register_no='R-00002',
+            grn_category=cat_rm, grn_no='RM-00002', supplier=supl,
+            inv_no='10355', inv_dt=date(2026, 9, 9),
+        )
+        TrnInwDtl1.objects.create(
+            inward=inw2, item=it2, pkg_style='25 kg Bag',
+            quantity=Decimal('10.000'), uom=uom, rate=Decimal('45.00'),
+        )
+
+        inw3 = TrnInwHed.objects.create(
+            inward_dt=date(2026, 9, 9), customer=c_aura, register_no='R-00003',
+            grn_category=cat_rm, grn_no='RM-00003', supplier=supl,
+            inv_no='10356', inv_dt=date(2026, 9, 9),
+        )
+        TrnInwDtl1.objects.create(
+            inward=inw3, item=it2, pkg_style='25 kg Bag',
+            quantity=Decimal('15.000'), uom=uom, rate=Decimal('45.00'),
+        )
+
+        # Logsheet + Multi-batch DPR + RM Dispensing
+        itype_fg = MstItemType.objects.create(item_category=cat_fg, item_type_name='Tablet')
+        pkg = MstPkgStyle.objects.create(pkg_style_name='10x10', pkg_style_value=100, pkg_type=itype_fg)
+        prod = MstProd.objects.create(
+            prod_name='Para 500', generic_name='Paracetamol 500mg',
+            prod_type=itype_fg, prod_category=cat_fg, uom=uom,
+        )
+        so = TrnSlsOrdHed.objects.create(
+            ord_rec_dt=date(2026, 9, 1), customer=c_aura,
+            cust_ord_id='PO-1', cust_ord_date=date(2026, 9, 1),
+        )
+        sol = TrnSlsOrdDtl1.objects.create(
+            order=so, product=prod, hsn_no='30049099', packing_style=pkg,
+            order_qty=Decimal('1.00'), remaining_qty=Decimal('1.00'),
+            ord_qty_nos=Decimal('100000'), rate=Decimal('10.00'),
+            gst_type=GST_TYPE_CGST_SGST, gst_per=Decimal('12.00'),
+            export_type='DOMESTIC',
+        )
+        bh = TrnBatchHed.objects.create(
+            customer=c_aura, order=so, order_line=sol, product=prod,
+            batch_size_l=Decimal('1.00000'), batch_size_n=100000,
+            batch_abbr='PR', batch_from=1, batch_to=1,
+        )
+        bd = TrnBatchDtl.objects.create(
+            batch=bh, batch_no='PR-001', batch_qty_l=Decimal('1.00000'),
+            batch_qty_n=100000, mfg_dt='SEP-2026', exp_dt='AUG-2029',
+        )
+        sec_gran = MstSection.objects.create(section_name='Granulation-1')
+        mc_gran = MstMachine.objects.create(machine_name='RMG-100', section=sec_gran)
+        ls = TrnLogSheet.objects.create(
+            section=sec_gran, gran_dt=date(2026, 9, 10), customer=c_aura,
+            shift_id='Day', product=prod, batch_line=bd, blend_dt=date(2026, 9, 11),
+        )
+        dpr = TrnDpr.objects.create(
+            trn_dpr_dt=date(2026, 9, 10), section=sec_gran, machine=mc_gran,
+            shift_id='Day', lot_no=2, start_time=time(9, 0), end_time=time(13, 30),
+            remarks='Smooth run',
+        )
+        TrnDprInputBatch.objects.create(dpr=dpr, log_sheet=ls)
+
+        spec = MstBomRmHed.objects.create(
+            spec_name='Spec-1', machine=mc_gran, customer=c_aura, product=prod,
+            no_of_lots=4, batch_size=Decimal('1.00'), batch_nos=100000,
+        )
+        stage = MstPdnStage.objects.create(stage_name='Granulation')
+        disp = TrnlssHed.objects.create(
+            dispensing_dt=date(2026, 9, 10), customer=c_aura, product=prod,
+            batch_line=ls, specification=spec, machine=mc_gran,
+            lot_no=2, dispensed_by='Raj', worker_name='Ramesh',
+        )
+        TrnlssDtl.objects.create(
+            dispensing=disp, stage=stage, item=it1, qty_per_lakh=Decimal('12.500'),
+            issue_qty=Decimal('12.500'), issue_add_qty=Decimal('0.000'),
+            issue_date=date(2026, 9, 10),
+        )
 
     def test_mis_tabs_and_export(self):
+        import io
+        import openpyxl
         from django.urls import reverse
+        from .mis_service import (
+            build_grn_report,
+            build_logsheet_report,
+            build_rm_dispensing_report,
+            build_stock_statement_report,
+        )
 
         self.client.force_login(self.user)
         for tab in ('stock_statement', 'grn', 'rm_dispensing', 'logsheet'):
@@ -413,4 +555,46 @@ class InventoryMisTests(TestCase):
                 exp['Content-Type'],
                 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             )
+
+        # 1. Stock Statement: DD-MM-YYYY mfg/exp + customer once per date
+        _, ss_rows = build_stock_statement_report()
+        inw_rows_ss = [r for r in ss_rows if 'GRN' in r[3] or r[3].startswith('RM-')]
+        self.assertTrue(any('01-08-2026 / 31-07-2029' == r[6] for r in inw_rows_ss))
+        # On 09-09-2026 AURA has 3 rows -> AURA appears once, then 2 blanks
+        aura_0909 = [r for r in ss_rows if r[1] == '09-09-2026' and r[10] in ('Paracetamol IP', 'Talcum IP') and r[3].startswith('RM-00001') or r[3].startswith('RM-00003')]
+        self.assertEqual([r[0] for r in aura_0909], ['AURA', '', ''])
+
+        # 2. GRN Report: GSTIN populated, AURA grouped consecutively on same date, sample qty not double-deducted, DD-MM-YYYY dates
+        grn_headers, grn_rows = build_grn_report()
+        self.assertEqual(len(grn_rows), 4)
+        self.assertEqual([r[0] for r in grn_rows], ['AURA', '', '', 'RPL'])
+        self.assertEqual(grn_rows[0][2], '24AAACV1234F1Z5')
+        self.assertEqual(grn_rows[0][20], '01-08-2026')
+        self.assertEqual(grn_rows[0][21], '31-07-2029')
+        # Sample qty 0.200 taken once from first batch, 0 from second batch
+        self.assertEqual((grn_rows[0][32], grn_rows[1][32]), ('0.200', '0.000'))
+
+        # Verify Excel keeps HSN/Invoice/Batch as text (no comma separators)
+        exp_grn = self.client.get(reverse('inventory:mis_export_excel'), {'tab': 'grn'})
+        wb = openpyxl.load_workbook(io.BytesIO(exp_grn.content))
+        ws = wb.active
+        hsn_col = grn_headers.index('HSN/SAC Code') + 1
+        inv_col = grn_headers.index('Invoice No.') + 1
+        self.assertEqual(ws.cell(row=3, column=hsn_col).value, '29242990')
+        self.assertEqual(ws.cell(row=3, column=inv_col).value, '10354')
+
+        # 3. RM Dispensing: uses actual TrnlssHed.lot_no (2) and customer short_name
+        _, disp_rows = build_rm_dispensing_report()
+        self.assertEqual(len(disp_rows), 1)
+        self.assertEqual(disp_rows[0][2], '2')
+        self.assertEqual(disp_rows[0][5], 'AURA')
+
+        # 4. Logsheet: multi-batch TrnDprInputBatch DPR populates M/C, G.S., G.En, Remark
+        _, ls_rows = build_logsheet_report()
+        self.assertEqual(len(ls_rows), 1)
+        self.assertEqual(ls_rows[0][1], 'RMG-100')
+        self.assertEqual(ls_rows[0][10], '09:00')
+        self.assertEqual(ls_rows[0][11], '13:30')
+        self.assertEqual(ls_rows[0][15], 'AURA')
+        self.assertEqual(ls_rows[0][19], 'Smooth run')
 
