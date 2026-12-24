@@ -411,6 +411,8 @@ class InventoryMisTests(TestCase):
             TrnlssDtl, TrnlssHed,
         )
 
+        from users.access import sync_permissions
+        sync_permissions()
         cls.user = User.objects.create_user(username='mis_tester', password='pw', is_superuser=True)
         FinancialYear.objects.create(
             fy_start_year=2026, fy_end_year=2027, fy_display='2026-27',
@@ -519,6 +521,28 @@ class InventoryMisTests(TestCase):
         )
         TrnDprInputBatch.objects.create(dpr=dpr, log_sheet=ls)
 
+        sec_comp = MstSection.objects.create(section_name='Compression', department=dept)
+        mc_comp1 = MstMachine.objects.create(machine_name='Punching M/c-1[45stn]', section=sec_comp)
+        mc_comp2 = MstMachine.objects.create(machine_name='Punching M/c-2[41stn]', section=sec_comp)
+        TrnDpr.objects.create(
+            trn_dpr_dt=date(2026, 9, 11), section=sec_comp, machine=mc_comp1,
+            shift_id='Day', customer=c_aura, product=prod, batch_line=bd, log_sheet=ls,
+            lot_no=1, start_time=time(8, 0), end_time=time(16, 0),
+        )
+        TrnDpr.objects.create(
+            trn_dpr_dt=date(2026, 9, 11), section=sec_comp, machine=mc_comp2,
+            shift_id='Night', customer=c_aura, product=prod, batch_line=bd, log_sheet=ls,
+            lot_no=1, start_time=time(20, 0), end_time=time(4, 0),
+        )
+
+        sec_coat = MstSection.objects.create(section_name='Coating', department=dept)
+        mc_coat = MstMachine.objects.create(machine_name='Autocoater', section=sec_coat)
+        TrnDpr.objects.create(
+            trn_dpr_dt=date(2026, 9, 12), section=sec_coat, machine=mc_coat,
+            shift_id='Night', customer=c_aura, product=prod, batch_line=bd, log_sheet=ls,
+            lot_no=1, start_time=time(20, 0), end_time=time(2, 0),
+        )
+
         spec = MstBomRmHed.objects.create(
             spec_name='Spec-1', machine=mc_gran, customer=c_aura, product=prod,
             no_of_lots=4, batch_size=Decimal('1.00'), batch_nos=100000,
@@ -546,11 +570,19 @@ class InventoryMisTests(TestCase):
             build_stock_statement_report,
         )
 
+        from users.access import build_sidebar_menu
+
         self.client.force_login(self.user)
+        menu = {s['key']: [i['label'] for i in s['items']] for s in build_sidebar_menu(self.user)['sections']}
+        self.assertIn('MIS', menu.get('reports', []))
+        self.assertNotIn('MIS', menu.get('inventory', []))
+
         for tab in ('stock_statement', 'grn', 'rm_dispensing', 'logsheet'):
-            resp = self.client.get(reverse('inventory:mis'), {'tab': tab})
+            resp = self.client.get(reverse('mis'), {'tab': tab})
             self.assertEqual(resp.status_code, 200)
-            exp = self.client.get(reverse('inventory:mis_export_excel'), {'tab': tab})
+            old_resp = self.client.get(reverse('inventory:mis'), {'tab': tab})
+            self.assertRedirects(old_resp, f"{reverse('mis')}?tab={tab}", fetch_redirect_response=False)
+            exp = self.client.get(reverse('mis_export_excel'), {'tab': tab})
             self.assertEqual(exp.status_code, 200)
             self.assertEqual(
                 exp['Content-Type'],
@@ -581,7 +613,7 @@ class InventoryMisTests(TestCase):
         self.assertEqual((grn_rows[1][32], grn_rows[2][32]), ('0.200', '0.000'))
 
         # Verify Excel keeps HSN/Invoice/Batch as text (no comma separators)
-        exp_grn = self.client.get(reverse('inventory:mis_export_excel'), {'tab': 'grn'})
+        exp_grn = self.client.get(reverse('mis_export_excel'), {'tab': 'grn'})
         wb = openpyxl.load_workbook(io.BytesIO(exp_grn.content))
         ws = wb.active
         hsn_col = grn_headers.index('HSN/SAC Code') + 1
@@ -595,12 +627,16 @@ class InventoryMisTests(TestCase):
         self.assertEqual(disp_rows[0][2], '2')
         self.assertEqual(disp_rows[0][5], 'AURA')
 
-        # 4. Logsheet: multi-batch TrnDprInputBatch DPR populates M/C, G.S., G.En, Remark
+        # 4. Logsheet: multi-batch TrnDprInputBatch DPR + Compression & Coating DPRs
         _, ls_rows = build_logsheet_report()
         self.assertEqual(len(ls_rows), 1)
         self.assertEqual(ls_rows[0][1], 'RMG-100')
         self.assertEqual(ls_rows[0][10], '09:00')
         self.assertEqual(ls_rows[0][11], '13:30')
+        self.assertEqual(ls_rows[0][13], '11-09-2026(D), 11-09-2026(N)')
+        self.assertEqual(ls_rows[0][14], 'Punching M/c-1[45stn], Punching M/c-2[41stn]')
         self.assertEqual(ls_rows[0][15], 'AURA')
+        self.assertEqual(ls_rows[0][16], '12-09-2026(N)')
+        self.assertEqual(ls_rows[0][17], 'Autocoater')
         self.assertEqual(ls_rows[0][19], 'Smooth run')
 

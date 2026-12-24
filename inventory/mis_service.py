@@ -405,6 +405,16 @@ def build_rm_dispensing_report(
     return headers, out_rows
 
 
+def _shift_short(shift_id: str | None) -> str:
+    s = (shift_id or '').strip()
+    return {
+        'Day': 'D',
+        'Night': 'N',
+        'Day+Night': 'D+N',
+        'General': 'G',
+    }.get(s, s or '—')
+
+
 def build_logsheet_report(
     *,
     customer_id: int | None = None,
@@ -412,7 +422,7 @@ def build_logsheet_report(
     to_dt: date | None = None,
 ) -> tuple[list[str], list[list[str]]]:
     """Logsheet report matching Logsheet.xlsx columns."""
-    from transactions.models import TrnDpr, TrnLogSheet
+    from transactions.models import DPR_MACHINE_WORKING, TrnDpr, TrnLogSheet
 
     headers = [
         'Shift',
@@ -450,11 +460,22 @@ def build_logsheet_report(
     logs = list(qs[:400])
     ls_ids = [ls.pk for ls in logs]
     ls_id_set = set(ls_ids)
+    bl_id_set = {ls.batch_line_id for ls in logs if ls.batch_line_id}
     dpr_by_ls: dict[int, list] = {}
+    dpr_by_bl: dict[int, list] = {}
     if ls_ids:
-        for d in TrnDpr.objects.filter(
-            Q(log_sheet_id__in=ls_ids) | Q(input_batches__log_sheet_id__in=ls_ids)
-        ).select_related('section', 'machine').prefetch_related('input_batches').distinct():
+        for d in (
+            TrnDpr.objects.filter(machine_working=DPR_MACHINE_WORKING)
+            .filter(
+                Q(log_sheet_id__in=ls_ids)
+                | Q(input_batches__log_sheet_id__in=ls_ids)
+                | Q(batch_line_id__in=bl_id_set)
+            )
+            .select_related('section', 'machine')
+            .prefetch_related('input_batches')
+            .distinct()
+            .order_by('trn_dpr_dt', 'trn_dpr_id')
+        ):
             linked_ids = set()
             if d.log_sheet_id and d.log_sheet_id in ls_id_set:
                 linked_ids.add(d.log_sheet_id)
@@ -463,22 +484,43 @@ def build_logsheet_report(
                     linked_ids.add(ib.log_sheet_id)
             for ls_id in linked_ids:
                 dpr_by_ls.setdefault(ls_id, []).append(d)
+            if d.batch_line_id and d.batch_line_id in bl_id_set:
+                dpr_by_bl.setdefault(d.batch_line_id, []).append(d)
 
     out_rows: list[list[str]] = []
     for idx, ls in enumerate(logs, start=1):
         dprs = dpr_by_ls.get(ls.pk, [])
+        bl_dprs = dpr_by_bl.get(ls.batch_line_id, [])
+
         gran_dpr = next((d for d in dprs if 'gran' in (d.section.section_name or '').lower()), None)
-        comp_dpr = next((d for d in dprs if 'comp' in (d.section.section_name or '').lower()), None)
-        coat_dpr = next((d for d in dprs if 'coat' in (d.section.section_name or '').lower()), None)
+        comp_dprs = [d for d in dprs if 'comp' in (d.section.section_name or '').lower()]
+        if not comp_dprs and bl_dprs:
+            comp_dprs = [d for d in bl_dprs if 'comp' in (d.section.section_name or '').lower()]
+        coat_dprs = [d for d in dprs if 'coat' in (d.section.section_name or '').lower()]
+        if not coat_dprs and bl_dprs:
+            coat_dprs = [d for d in bl_dprs if 'coat' in (d.section.section_name or '').lower()]
 
         mc = gran_dpr.machine.machine_name if (gran_dpr and gran_dpr.machine_id) else '—'
         gs = gran_dpr.start_time.strftime('%H:%M') if (gran_dpr and gran_dpr.start_time) else '—'
         ge = gran_dpr.end_time.strftime('%H:%M') if (gran_dpr and gran_dpr.end_time) else '—'
-        comp_dt = f'{_fmt_dt(comp_dpr.trn_dpr_dt)} ({comp_dpr.shift_id})' if comp_dpr else '—'
-        comp_mc = comp_dpr.machine.machine_name if (comp_dpr and comp_dpr.machine_id) else '—'
-        coat_dt = f'{_fmt_dt(coat_dpr.trn_dpr_dt)} ({coat_dpr.shift_id})' if coat_dpr else '—'
-        coat_pan = coat_dpr.machine.machine_name if (coat_dpr and coat_dpr.machine_id) else '—'
-        rem = (gran_dpr.remarks if gran_dpr else '') or (comp_dpr.remarks if comp_dpr else '') or '—'
+        comp_dt = (
+            ', '.join(f'{_fmt_dt(d.trn_dpr_dt)}({_shift_short(d.shift_id)})' for d in comp_dprs)
+            if comp_dprs else '—'
+        )
+        comp_mc = (
+            ', '.join(dict.fromkeys(d.machine.machine_name for d in comp_dprs if d.machine_id))
+            or '—'
+        )
+        coat_dt = (
+            ', '.join(f'{_fmt_dt(d.trn_dpr_dt)}({_shift_short(d.shift_id)})' for d in coat_dprs)
+            if coat_dprs else '—'
+        )
+        coat_pan = (
+            ', '.join(dict.fromkeys(d.machine.machine_name for d in coat_dprs if d.machine_id))
+            or '—'
+        )
+        rem_candidates = [gran_dpr, *comp_dprs, *coat_dprs]
+        rem = next((d.remarks for d in rem_candidates if d and d.remarks), '') or '—'
 
         out_rows.append([
             ls.shift_id or '—',

@@ -49,4 +49,6 @@ urlpatterns = [
         views.transaction_report_export_excel,
         name='transaction_report_export_excel',
     ),
+    path('reports/mis/', views.mis_page, name='mis'),
+    path('reports/mis/export/', views.mis_export_excel_view, name='mis_export_excel'),
 ]

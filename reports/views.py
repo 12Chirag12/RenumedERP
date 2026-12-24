@@ -317,3 +317,47 @@ def transaction_report_export_excel(request):
     resp = FileResponse(buf, as_attachment=True, filename=fname)
     resp['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     return resp
+
+
+@_login_required
+def mis_page(request):
+    from inventory.mis_service import MIS_TABS
+    from inventory.views import _parse_mis_filters, _run_mis_report
+    from masters.models import MstCust, MstItem
+
+    tab, cust_id, item_id, from_dt, to_dt = _parse_mis_filters(request)
+    headers, rows = _run_mis_report(tab, cust_id, item_id, from_dt, to_dt)
+    return render(
+        request,
+        'reports/mis.html',
+        {
+            'mis_tabs': MIS_TABS,
+            'active_tab': tab,
+            'headers': headers,
+            'rows': rows,
+            'customers': MstCust.objects.order_by('cust_name'),
+            'items': MstItem.objects.filter(item_category_id__in=['RM', 'PM']).order_by('item_name'),
+            'sel_customer_id': cust_id,
+            'sel_item_id': item_id,
+            'from_dt': from_dt.isoformat() if from_dt else '',
+            'to_dt': to_dt.isoformat() if to_dt else '',
+        },
+    )
+
+
+@_login_required
+def mis_export_excel_view(request):
+    from django.http import HttpResponse
+    from inventory.mis_service import MIS_TABS, export_mis_to_xlsx_bytes
+    from inventory.views import _parse_mis_filters, _run_mis_report
+
+    tab, cust_id, item_id, from_dt, to_dt = _parse_mis_filters(request)
+    headers, rows = _run_mis_report(tab, cust_id, item_id, from_dt, to_dt)
+    title = dict(MIS_TABS).get(tab, tab)
+    xlsx_bytes = export_mis_to_xlsx_bytes(title, headers, rows)
+    resp = HttpResponse(
+        xlsx_bytes,
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
+    resp['Content-Disposition'] = f'attachment; filename="MIS_{tab}.xlsx"'
+    return resp

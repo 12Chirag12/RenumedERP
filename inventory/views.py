@@ -1076,41 +1076,19 @@ def _run_mis_report(tab, cust_id, item_id, from_dt, to_dt):
 
 @login_required
 def mis_view(request):
-    from masters.models import MstItem
-    from .mis_service import MIS_TABS
+    from django.shortcuts import redirect
+    from django.urls import reverse
 
-    tab, cust_id, item_id, from_dt, to_dt = _parse_mis_filters(request)
-    headers, rows = _run_mis_report(tab, cust_id, item_id, from_dt, to_dt)
-    return render(
-        request,
-        'inventory/mis.html',
-        {
-            'mis_tabs': MIS_TABS,
-            'active_tab': tab,
-            'headers': headers,
-            'rows': rows,
-            'customers': MstCust.objects.order_by('cust_name'),
-            'items': MstItem.objects.filter(item_category_id__in=['RM', 'PM']).order_by('item_name'),
-            'sel_customer_id': cust_id,
-            'sel_item_id': item_id,
-            'from_dt': from_dt.isoformat() if from_dt else '',
-            'to_dt': to_dt.isoformat() if to_dt else '',
-        },
-    )
+    qs = request.META.get('QUERY_STRING') or ''
+    url = reverse('mis') + (f'?{qs}' if qs else '')
+    return redirect(url)
 
 
 @login_required
 def mis_export_excel_view(request):
-    from django.http import HttpResponse
-    from .mis_service import MIS_TABS, export_mis_to_xlsx_bytes
+    from django.shortcuts import redirect
+    from django.urls import reverse
 
-    tab, cust_id, item_id, from_dt, to_dt = _parse_mis_filters(request)
-    headers, rows = _run_mis_report(tab, cust_id, item_id, from_dt, to_dt)
-    title = dict(MIS_TABS).get(tab, tab)
-    xlsx_bytes = export_mis_to_xlsx_bytes(title, headers, rows)
-    resp = HttpResponse(
-        xlsx_bytes,
-        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    )
-    resp['Content-Disposition'] = f'attachment; filename="MIS_{tab}.xlsx"'
-    return resp
+    qs = request.META.get('QUERY_STRING') or ''
+    url = reverse('mis_export_excel') + (f'?{qs}' if qs else '')
+    return redirect(url)

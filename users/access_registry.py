@@ -124,6 +124,7 @@ ACCESS_SECTIONS = (
             _m('reports.transaction', 'Transaction Reports', 'transaction_reports',
                ['transaction_report_config', 'transaction_report_options',
                 'transaction_report_data', 'transaction_report_export_excel']),
+            _m('reports.mis', 'MIS', 'mis', ['mis_export_excel']),
         ],
     },
     {
@@ -137,8 +138,6 @@ ACCESS_SECTIONS = (
             _m('inventory.stock_adjustment', 'Stock adjustment', 'stock_adjustment',
                ['stock_adj_masters_ajax', 'stock_adj_sku_meta_ajax',
                 'stock_adj_inv_defaults_ajax'],
-               app_namespace='inventory'),
-            _m('inventory.mis', 'MIS', 'mis', ['mis_export_excel'],
                app_namespace='inventory'),
         ],
     },
